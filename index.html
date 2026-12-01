@@ -238,6 +238,25 @@
       animation: holdPulse 0.45s ease-in-out;
     }
 
+    /* Drag-to-Select & Auto-Scroll pada daftar Database Pers */
+    #db-list-container {
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    #db-list-container.drag-selecting {
+      touch-action: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      cursor: ns-resize;
+    }
+    #db-list-container .db-card-check-wrap {
+      display: none;
+    }
+    #db-list-container.multi-mode .db-card-check-wrap {
+      display: flex;
+      touch-action: none;
+    }
+
     /* Split Pane Desktop-only flex-basis (agar di HP selalu full layar) */
     @media (min-width: 768px) {
       #left-editor-shell {
@@ -909,7 +928,7 @@
       <div id="selection-toolbar" class="px-3 py-1.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2 shrink-0 text-[11.5px]">
         <div class="flex items-center gap-1.5 text-gray-600 min-w-0">
           <span class="inline-block w-2 h-2 rounded-full bg-sheets-blue shrink-0"></span>
-          <span class="truncate">Klik <b>+</b> atau <b>tahan</b> untuk pilih banyak</span>
+          <span class="truncate"><b>Tarik ke bawah</b> / <b>tahan & geser</b> untuk pilih banyak</span>
         </div>
         <button onclick="toggleMultiSelectMode()" id="btn-multi-toggle" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white border border-gray-300 text-gray-700 hover:border-sheets-blue hover:text-sheets-blue transition">
           Pilih Banyak
@@ -944,7 +963,7 @@
   </div>
 
   <!-- ==================== WATERMARK ==================== -->
-  <div class="no-print shrink-0 py-1 text-center text-[10px] tracking-[0.18em] text-gray-400/50 bg-white/90 border-t border-gray-100 select-none pointer-events-none">
+  <div class="no-print shrink-0 py-1 text-center text-[10px] font-medium tracking-[0.18em] text-gray-900 bg-white/90 border-t border-gray-100 select-none pointer-events-none">
     NI KOMANG PRADNYA © 2026
   </div>
 
@@ -997,8 +1016,9 @@
       // 3. Nama file database pers master di repository GitHub Anda (sejajar dengan index.html)
       githubDbPath: './database_pers.xlsx',
 
-      // 4. Tempel Gemini API Key Anda di sini (opsional — agar fitur ✨ AI Input aktif di GitHub Pages)
-      geminiApiKey: 'AIzaSyBmUKx_PZWGNjH6kvNKzjbTtR1N8ix7NOk'
+      // 4. (Opsional) URL Cloudflare Worker Proxy (ridu-ai-worker.js) agar AI Cloud (Gemini/Groq) aktif aman di GitHub Pages:
+      //    Contoh: 'https://ridu-ai-proxy.namaanda.workers.dev' — Kosongkan '' untuk mode 100% lokal (otomatis fallback saat offline)
+      aiProxyUrl: 'https://ridu-ai-proxy.pradnyasidhi.workers.dev/'
     };
 
     /* =========================================================================
@@ -2428,7 +2448,9 @@
     }
 
     function showAutocomplete(inputEl, secId, rowId, colId, query, dbKey) {
-      const q = query.toLowerCase();
+      const cleanedQuery = (typeof stripCadetPrefix === 'function' && dbKey === 'nama') ? stripCadetPrefix(query) : query;
+      const effectiveQuery = cleanedQuery && cleanedQuery.trim().length >= 1 ? cleanedQuery.trim() : query;
+      const q = effectiveQuery.toLowerCase();
       const tokens = q.split(/\s+/).filter(Boolean);
 
       // Tampilkan SELURUH nama yang mirip (TANPA batas slice!), urutkan berdasarkan tingkat kemiripan
@@ -3064,7 +3086,9 @@
     }
 
     function getFilteredDatabase() {
-      const search = document.getElementById('db-search-input').value.trim().toLowerCase();
+      const rawDbSearch = document.getElementById('db-search-input').value.trim();
+      const strippedDbSearch = (typeof stripCadetPrefix === 'function') ? stripCadetPrefix(rawDbSearch) : rawDbSearch;
+      const search = (strippedDbSearch || rawDbSearch).toLowerCase();
       const prodi = document.getElementById('filter-prodi').value;
       const cohort = document.getElementById('filter-cohort').value;
       const jk = document.getElementById('filter-jk').value;
@@ -3154,48 +3178,331 @@
       renderDatabaseList();
     });
 
-    // Hold / Long-Press Detection
-    let holdTimer = null, holdTriggered = false, pointerStartY = 0;
+    // =========================================================================
+    // DRAG-TO-SELECT & AUTO-SCROLL (DESKTOP MOUSE + MOBILE TOUCH)
+    // =========================================================================
+    const CHECK_ICON_SVG = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
+    const CARD_SELECTED_CLASSES = ['bg-sheets-blueLight/70', 'border-sheets-blue', 'ring-1', 'ring-sheets-blue'];
 
-    function startHoldTimer(e, personId, cardEl) {
-      if (e.target.closest('button')) return;
-      holdTriggered = false;
-      pointerStartY = e.touches ? e.touches[0].clientY : e.clientY;
-      clearTimeout(holdTimer);
-      holdTimer = setTimeout(() => {
-        holdTriggered = true;
-        cardEl.classList.add('holding-card');
-        ui.multiSelectMode = true;
-        ui.selectedPersonIds.add(personId);
-        renderDatabaseList();
-        showToast('Mode Pilih Banyak aktif! Pilih personel lainnya.', 'info');
-      }, 420);
+    const dragSelect = {
+      pending: false,
+      active: false,
+      pointerType: null, // 'mouse' | 'touch'
+      startIdx: -1,
+      lastIdx: -1,
+      startPersonId: null,
+      startX: 0,
+      startY: 0,
+      currentY: 0,
+      mode: 'add', // 'add' | 'remove'
+      baseSelected: null,
+      filteredIds: [],
+      holdTimer: null,
+      rafId: null,
+      didDragOrHold: false,
+      suppressClickUntil: 0,
+      lastClickedIdx: -1
+    };
+
+    function getFilteredCardIdsFromDom() {
+      const container = document.getElementById('db-list-container');
+      if (!container) return [];
+      return Array.from(container.querySelectorAll('[data-person-id]')).map(el => el.dataset.personId);
     }
 
-    function moveHoldCheck(e) {
-      if (!holdTimer) return;
-      const y = e.touches ? e.touches[0].clientY : e.clientY;
-      if (Math.abs(y - pointerStartY) > 10) {
-        clearTimeout(holdTimer);
-        holdTimer = null;
+    function syncDatabaseCardSelectionUI() {
+      const container = document.getElementById('db-list-container');
+      if (!container) return;
+      container.classList.toggle('multi-mode', ui.multiSelectMode);
+
+      const cards = container.querySelectorAll('[data-person-id]');
+      cards.forEach(card => {
+        const pid = card.dataset.personId;
+        const isSel = ui.selectedPersonIds.has(pid);
+        const wantAttr = isSel ? '1' : '0';
+        if (card.dataset.selected === wantAttr) return;
+
+        card.dataset.selected = wantAttr;
+        const baseClasses = (card.dataset.baseCls || '').split(' ').filter(Boolean);
+        if (isSel) {
+          card.classList.remove(...baseClasses);
+          card.classList.add(...CARD_SELECTED_CLASSES);
+        } else {
+          card.classList.remove(...CARD_SELECTED_CLASSES);
+          card.classList.add(...baseClasses);
+        }
+
+        const box = card.querySelector('.db-card-check-box');
+        if (box) {
+          if (isSel) {
+            box.classList.remove('bg-white', 'border-gray-300');
+            box.classList.add('bg-sheets-blue', 'border-sheets-blue', 'text-white');
+            box.innerHTML = CHECK_ICON_SVG;
+          } else {
+            box.classList.remove('bg-sheets-blue', 'border-sheets-blue', 'text-white');
+            box.classList.add('bg-white', 'border-gray-300');
+            box.innerHTML = '';
+          }
+        }
+      });
+
+      updateMultiSelectUI();
+    }
+
+    function applyDragSelectRange(targetIdx) {
+      if (targetIdx < 0 || !dragSelect.baseSelected || dragSelect.filteredIds.length === 0) return;
+      const clampedIdx = Math.max(0, Math.min(dragSelect.filteredIds.length - 1, targetIdx));
+      if (clampedIdx === dragSelect.lastIdx && dragSelect.didDragOrHold) {
+        // Tetap pastikan range awal diterapkan saat pertama kali aktif
+        if (ui.selectedPersonIds.size > 0 || dragSelect.mode === 'remove') return;
+      }
+      dragSelect.lastIdx = clampedIdx;
+
+      const minIdx = Math.min(dragSelect.startIdx, clampedIdx);
+      const maxIdx = Math.max(dragSelect.startIdx, clampedIdx);
+
+      const nextSet = new Set(dragSelect.baseSelected);
+      for (let i = minIdx; i <= maxIdx; i++) {
+        const pid = dragSelect.filteredIds[i];
+        if (!pid) continue;
+        if (dragSelect.mode === 'add') nextSet.add(pid);
+        else nextSet.delete(pid);
+      }
+
+      ui.selectedPersonIds = nextSet;
+      syncDatabaseCardSelectionUI();
+    }
+
+    // Binary search cepat untuk menemukan indeks kartu di koordinat Y tertentu (mendukung drag keluar batas atas/bawah)
+    function getCardIndexAtY(clientY) {
+      const container = document.getElementById('db-list-container');
+      if (!container) return -1;
+      const cards = container.querySelectorAll('[data-card-idx]');
+      if (cards.length === 0) return -1;
+
+      const cRect = container.getBoundingClientRect();
+      const clampedY = Math.max(cRect.top + 2, Math.min(cRect.bottom - 2, clientY));
+
+      let lo = 0, hi = cards.length - 1, ans = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const r = cards[mid].getBoundingClientRect();
+        if (clampedY < r.top) {
+          hi = mid - 1;
+        } else if (clampedY > r.bottom) {
+          lo = mid + 1;
+        } else {
+          ans = mid;
+          break;
+        }
+      }
+
+      if (ans !== -1) return ans;
+      // Jika berada tepat di celah antar kartu (gap), pilih kartu terdekat
+      if (lo >= cards.length) return cards.length - 1;
+      return Math.max(0, Math.min(cards.length - 1, lo));
+    }
+
+    function startDragAutoScrollLoop() {
+      cancelAnimationFrame(dragSelect.rafId);
+      const step = () => {
+        if (!dragSelect.active) return;
+        const container = document.getElementById('db-list-container');
+        if (container) {
+          const rect = container.getBoundingClientRect();
+          const edgeZone = Math.min(76, Math.max(46, rect.height * 0.18));
+          let delta = 0;
+
+          if (dragSelect.currentY > rect.bottom - edgeZone) {
+            const dist = dragSelect.currentY - (rect.bottom - edgeZone);
+            const ratio = Math.min(2.2, Math.max(0.18, dist / edgeZone));
+            delta = Math.round(ratio * 13);
+          } else if (dragSelect.currentY < rect.top + edgeZone) {
+            const dist = (rect.top + edgeZone) - dragSelect.currentY;
+            const ratio = Math.min(2.2, Math.max(0.18, dist / edgeZone));
+            delta = -Math.round(ratio * 13);
+          }
+
+          if (delta !== 0) {
+            const prevTop = container.scrollTop;
+            container.scrollTop += delta;
+            if (container.scrollTop !== prevTop) {
+              const idx = getCardIndexAtY(dragSelect.currentY);
+              if (idx !== -1) applyDragSelectRange(idx);
+            }
+          }
+        }
+        dragSelect.rafId = requestAnimationFrame(step);
+      };
+      dragSelect.rafId = requestAnimationFrame(step);
+    }
+
+    function beginDragSelect(cardEl) {
+      if (dragSelect.active) return;
+      clearTimeout(dragSelect.holdTimer);
+      dragSelect.holdTimer = null;
+
+      const wasMulti = ui.multiSelectMode;
+      dragSelect.mode = (wasMulti && ui.selectedPersonIds.has(dragSelect.startPersonId)) ? 'remove' : 'add';
+      dragSelect.baseSelected = new Set(ui.selectedPersonIds);
+      dragSelect.filteredIds = getFilteredCardIdsFromDom();
+      dragSelect.active = true;
+      dragSelect.didDragOrHold = true;
+      dragSelect.lastIdx = -1;
+
+      ui.multiSelectMode = true;
+      if (cardEl) cardEl.classList.add('holding-card');
+
+      const container = document.getElementById('db-list-container');
+      if (container) {
+        container.classList.add('multi-mode', 'drag-selecting');
+      }
+      document.body.classList.add('select-none');
+
+      // Haptic feedback halus di HP saat drag-select aktif
+      if (dragSelect.pointerType === 'touch' && navigator.vibrate) {
+        try { navigator.vibrate(15); } catch (err) {}
+      }
+
+      const currentIdx = getCardIndexAtY(dragSelect.currentY);
+      applyDragSelectRange(currentIdx !== -1 ? currentIdx : dragSelect.startIdx);
+      startDragAutoScrollLoop();
+    }
+
+    function onDbCardPointerDown(e, personId, idx, cardEl) {
+      if (e.target.closest('button')) return;
+      const isTouch = e.type === 'touchstart';
+      if (!isTouch && e.button !== 0) return;
+      if (isTouch && e.touches.length > 1) {
+        endDragSelect();
+        return;
+      }
+
+      const pt = isTouch ? e.touches[0] : e;
+      clearTimeout(dragSelect.holdTimer);
+      dragSelect.pending = true;
+      dragSelect.active = false;
+      dragSelect.pointerType = isTouch ? 'touch' : 'mouse';
+      dragSelect.startIdx = idx;
+      dragSelect.lastIdx = idx;
+      dragSelect.startPersonId = personId;
+      dragSelect.startX = pt.clientX;
+      dragSelect.startY = pt.clientY;
+      dragSelect.currentY = pt.clientY;
+      dragSelect.didDragOrHold = false;
+
+      // Di HP saat mode Pilih Banyak aktif, menyentuh area kotak centang kiri langsung tarik tanpa tunggu hold!
+      if (isTouch && ui.multiSelectMode && e.target.closest('.db-card-check-wrap')) {
+        e.preventDefault();
+        beginDragSelect(cardEl);
+        return;
+      }
+
+      dragSelect.holdTimer = setTimeout(() => {
+        if (dragSelect.pending && !dragSelect.active) {
+          beginDragSelect(cardEl);
+        }
+      }, isTouch ? 260 : 280);
+    }
+
+    function handleGlobalDragMove(e) {
+      if (!dragSelect.pending && !dragSelect.active) return;
+      const isTouch = e.type === 'touchmove';
+      if (isTouch && dragSelect.pointerType !== 'touch') return;
+      if (!isTouch && dragSelect.pointerType !== 'mouse') return;
+
+      const pt = isTouch ? e.touches[0] : e;
+      if (!pt) return;
+      dragSelect.currentY = pt.clientY;
+
+      if (!dragSelect.active) {
+        const dx = Math.abs(pt.clientX - dragSelect.startX);
+        const dy = Math.abs(pt.clientY - dragSelect.startY);
+
+        if (!isTouch) {
+          // Desktop mouse: tarik sedikit saja (>= 6px) langsung aktifkan drag-select + auto-scroll!
+          if (dy >= 6 || dx >= 6) {
+            beginDragSelect(null);
+          } else {
+            return;
+          }
+        } else {
+          // Mobile touch: geser sebelum hold selesai berarti scroll normal daftar
+          if (dy > 10 || dx > 12) {
+            clearTimeout(dragSelect.holdTimer);
+            dragSelect.holdTimer = null;
+            dragSelect.pending = false;
+          }
+          return;
+        }
+      }
+
+      if (dragSelect.active) {
+        if (e.cancelable) e.preventDefault();
+        const idx = getCardIndexAtY(pt.clientY);
+        if (idx !== -1) applyDragSelectRange(idx);
       }
     }
 
-    function cancelHoldTimer() {
-      clearTimeout(holdTimer);
-      holdTimer = null;
+    function endDragSelect() {
+      clearTimeout(dragSelect.holdTimer);
+      dragSelect.holdTimer = null;
+      cancelAnimationFrame(dragSelect.rafId);
+      dragSelect.rafId = null;
+
+      const wasActive = dragSelect.active || dragSelect.didDragOrHold;
+      dragSelect.pending = false;
+      dragSelect.active = false;
+      dragSelect.didDragOrHold = false;
+      dragSelect.baseSelected = null;
+
+      const container = document.getElementById('db-list-container');
+      if (container) container.classList.remove('drag-selecting');
+      document.body.classList.remove('select-none');
+
+      if (wasActive) {
+        dragSelect.suppressClickUntil = Date.now() + 360;
+        if (dragSelect.lastIdx >= 0) dragSelect.lastClickedIdx = dragSelect.lastIdx;
+      }
     }
 
-    function handleCardClick(e, personId) {
+    // Daftarkan listener global sekali untuk menangkap tarikan di luar batas kartu & panel
+    window.addEventListener('mousemove', handleGlobalDragMove);
+    window.addEventListener('mouseup', endDragSelect);
+    window.addEventListener('touchmove', handleGlobalDragMove, { passive: false });
+    window.addEventListener('touchend', endDragSelect);
+    window.addEventListener('touchcancel', endDragSelect);
+    window.addEventListener('blur', endDragSelect);
+
+    function handleCardClick(e, personId, idx) {
       if (e.target.closest('button')) return;
-      if (holdTriggered) { holdTriggered = false; return; }
+      if (Date.now() < dragSelect.suppressClickUntil) return;
+
+      // Shift+Click di desktop untuk memilih rentang sekaligus
+      if (e.shiftKey && dragSelect.lastClickedIdx >= 0) {
+        const ids = getFilteredCardIdsFromDom();
+        if (ids.length > 0) {
+          ui.multiSelectMode = true;
+          const lo = Math.min(dragSelect.lastClickedIdx, idx);
+          const hi = Math.max(dragSelect.lastClickedIdx, idx);
+          for (let i = lo; i <= hi; i++) {
+            if (ids[i]) ui.selectedPersonIds.add(ids[i]);
+          }
+          dragSelect.lastClickedIdx = idx;
+          syncDatabaseCardSelectionUI();
+          return;
+        }
+      }
+
       if (e.ctrlKey || e.metaKey) ui.multiSelectMode = true;
 
       if (ui.multiSelectMode) {
         if (ui.selectedPersonIds.has(personId)) ui.selectedPersonIds.delete(personId);
         else ui.selectedPersonIds.add(personId);
-        renderDatabaseList();
+        dragSelect.lastClickedIdx = idx;
+        syncDatabaseCardSelectionUI();
       } else {
+        dragSelect.lastClickedIdx = idx;
         insertPeopleToActiveSection([personId]);
       }
     }
@@ -3209,6 +3516,7 @@
 
       document.getElementById('filtered-count').textContent = list.length;
       document.getElementById('select-all-num').textContent = list.length;
+      container.classList.toggle('multi-mode', ui.multiSelectMode);
       renderActiveFilterChips();
       updateMultiSelectUI();
 
@@ -3219,12 +3527,22 @@
 
       const extraCols = appData.dbColumns.filter(c => !['nama', 'nim', 'pangkat', 'prodi', 'cohort', 'jk'].includes(c.key));
 
-      container.innerHTML = list.map(p => {
+      container.innerHTML = list.map((p, idx) => {
         const isSelected = ui.selectedPersonIds.has(p.id);
         const isAdded = existingInSheet.has(p.id);
         const dutyCount = getPersonAssignmentCount(p.id);
         const conflicts = (sh && wb) ? checkPersonConflictForSheet(p.id, sh, wb) : [];
         const jkNorm = normalizeGender(p.jk);
+
+        const baseCls = conflicts.length > 0
+          ? 'bg-red-50/40 border-red-200 hover:border-red-400'
+          : isAdded
+            ? 'bg-green-50/40 border-green-200 hover:border-green-400'
+            : 'bg-white border-gray-200 hover:border-sheets-blue hover:shadow-xs';
+
+        const stateCls = isSelected
+          ? 'bg-sheets-blueLight/70 border-sheets-blue ring-1 ring-sheets-blue'
+          : baseCls;
 
         const extraTags = extraCols
           .filter(c => p[c.key] && String(p[c.key]).trim())
@@ -3233,26 +3551,18 @@
 
         return `
           <div
-            onmousedown="startHoldTimer(event, '${p.id}', this)"
-            onmouseup="cancelHoldTimer()"
-            onmouseleave="cancelHoldTimer()"
-            ontouchstart="startHoldTimer(event, '${p.id}', this)"
-            ontouchmove="moveHoldCheck(event)"
-            ontouchend="cancelHoldTimer()"
-            onclick="handleCardClick(event, '${p.id}')"
-            class="group p-2.5 rounded-xl border cursor-pointer transition select-none flex items-start gap-2 ${
-              isSelected
-                ? 'bg-sheets-blueLight/70 border-sheets-blue ring-1 ring-sheets-blue'
-                : conflicts.length > 0
-                  ? 'bg-red-50/40 border-red-200 hover:border-red-400'
-                  : isAdded
-                    ? 'bg-green-50/40 border-green-200 hover:border-green-400'
-                    : 'bg-white border-gray-200 hover:border-sheets-blue hover:shadow-xs'
-            }"
+            data-person-id="${p.id}"
+            data-card-idx="${idx}"
+            data-selected="${isSelected ? '1' : '0'}"
+            data-base-cls="${baseCls}"
+            onmousedown="onDbCardPointerDown(event, '${p.id}', ${idx}, this)"
+            ontouchstart="onDbCardPointerDown(event, '${p.id}', ${idx}, this)"
+            onclick="handleCardClick(event, '${p.id}', ${idx})"
+            class="group p-2.5 rounded-xl border cursor-pointer transition select-none flex items-start gap-2 ${stateCls}"
           >
-            <div class="pt-0.5 ${ui.multiSelectMode ? 'block' : 'hidden'}">
-              <div class="w-4 h-4 rounded border flex items-center justify-center ${isSelected ? 'bg-sheets-blue border-sheets-blue text-white' : 'bg-white border-gray-300'}">
-                ${isSelected ? '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+            <div class="db-card-check-wrap items-center justify-center pt-0.5 pr-1 -ml-1 pl-1 self-stretch" title="Tarik untuk pilih rentang">
+              <div class="db-card-check-box w-4 h-4 rounded border flex items-center justify-center ${isSelected ? 'bg-sheets-blue border-sheets-blue text-white' : 'bg-white border-gray-300'}">
+                ${isSelected ? CHECK_ICON_SVG : ''}
               </div>
             </div>
 
@@ -3296,20 +3606,21 @@
     function toggleMultiSelectMode() {
       ui.multiSelectMode = !ui.multiSelectMode;
       if (!ui.multiSelectMode) ui.selectedPersonIds.clear();
-      renderDatabaseList();
+      syncDatabaseCardSelectionUI();
     }
 
     function selectAllFiltered() {
       const list = getFilteredDatabase();
       ui.multiSelectMode = true;
       list.forEach(p => ui.selectedPersonIds.add(p.id));
-      renderDatabaseList();
+      syncDatabaseCardSelectionUI();
     }
 
     function clearMultiSelect() {
       ui.selectedPersonIds.clear();
       ui.multiSelectMode = false;
-      renderDatabaseList();
+      dragSelect.lastClickedIdx = -1;
+      syncDatabaseCardSelectionUI();
     }
 
     function updateMultiSelectUI() {
@@ -3833,259 +4144,1924 @@
     }
 
     /* =========================================================================
-       10B. AI DETEKSI & INPUT OTOMATIS (GEMINI API + SMART FALLBACK - POIN 10)
+       10B. RIDU INTELLIGENCE — MESIN PERINTAH LOKAL TAHAN TYPO & AUTO-STRIP PK/SK IF
        ========================================================================= */
     function openAiInputModal() {
-      const sh = getActiveSheet();
       const sec = getActiveSection();
       ui.aiPreviewPlan = null;
 
       openModal(
-        '✨ AI Deteksi & Input Otomatis ke Tabel',
+        '✨ RIDU Intelligence',
         `
           <div class="space-y-3">
-            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
-              Paste daftar <b>nama pendek / panggilan</b>, potongan chat WhatsApp, atau <b>instruksi bebas</b>. AI akan mencocokkannya ke Database Pers UNHAN RI lalu mengisi seluruh kolom identitas secara otomatis!
+            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11.5px] text-emerald-950">
+              Ketik instruksi bebas atau paste daftar nama dari WhatsApp (kode tambahan & typo otomatis diproses).
             </div>
             <div>
-              <label class="block text-xs font-semibold text-gray-700 mb-1">Instruksi atau Daftar Nama Pendek</label>
               <textarea
                 id="ai-instruction-input"
                 rows="5"
-                placeholder="Ketik atau paste daftar nama / NIM personel, atau instruksi penempatan Sub dan bagian..."
-                class="w-full p-3 text-xs border border-gray-300 rounded-xl outline-none focus:border-indigo-500 font-sans"
+                onkeydown="if((event.ctrlKey || event.metaKey) && event.key === 'Enter'){ event.preventDefault(); runAiDetection(); }"
+                placeholder="Contoh: list kadet ikut karate + paste nama-namanya..."
+                class="w-full p-3 text-xs border border-gray-300 rounded-xl outline-none focus:border-sheets-blue font-sans"
               ></textarea>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-gray-500">
-              <span>Sub default jika tidak disebut: <b class="text-sheets-greenDark">${escapeHtml(sec?.title || 'Utama')}</b></span>
-              <span>Database: <b>${appData.database.length}</b> personel</span>
+            <div class="flex items-center justify-between text-[11px] text-gray-500 gap-2 flex-wrap">
+              <span>Sub aktif: <b class="text-sheets-greenDark">${escapeHtml(sec?.title || 'Utama')}</b></span>
+              <span>Mode: <b class="${isAiProxyEnabled() ? 'text-indigo-600' : 'text-sheets-greenDark'}">${isAiProxyEnabled() ? 'Hybrid AI' : 'Lokal'}</b> • <b>${appData.database.length}</b> pers • <b>Ctrl+Enter</b></span>
             </div>
             <div id="ai-result-area" class="hidden space-y-2.5 pt-2 border-t border-gray-200"></div>
           </div>
         `,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Tutup</button>
-          <button id="btn-run-ai" onclick="runAiDetection()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white hover:from-blue-700 hover:to-sky-600 shadow-xs">✨ Deteksi dengan AI</button>
-          <button id="btn-apply-ai" onclick="applyAiAssignments()" class="hidden px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark">Masukkan ke Tabel</button>
+          <button id="btn-run-ai" onclick="runAiDetection()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white hover:from-blue-700 hover:to-sky-600 shadow-xs">✨ Proses</button>
+          <button id="btn-apply-ai" onclick="applyAiAssignments()" class="hidden px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark">Jalankan ke Tabel</button>
         `
       );
       setTimeout(() => document.getElementById('ai-instruction-input')?.focus(), 80);
     }
 
-    async function callGeminiWithBackoff(url, payload, maxRetries = 3) {
-      let delay = 1000;
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        try {
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          if (res.status === 429 || res.status >= 500) {
-            if (attempt < maxRetries) {
-              await new Promise(r => setTimeout(r, delay));
-              delay *= 2;
+    // Jarak edit Levenshtein (optimal untuk toleransi typo nama, perintah, prodi & sub)
+    function calcEditDistance(a, b, maxLimit = 3) {
+      if (a === b) return 0;
+      const al = a.length, bl = b.length;
+      if (al === 0) return bl;
+      if (bl === 0) return al;
+      if (Math.abs(al - bl) > maxLimit) return 99;
+      let prev = Array.from({ length: bl + 1 }, (_, i) => i);
+      for (let i = 1; i <= al; i++) {
+        const curr = [i];
+        const ca = a.charCodeAt(i - 1);
+        let rowMin = i;
+        for (let j = 1; j <= bl; j++) {
+          const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+          const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+          curr[j] = val;
+          if (val < rowMin) rowMin = val;
+        }
+        if (rowMin > maxLimit) return 99;
+        prev = curr;
+      }
+      return prev[bl];
+    }
+
+    function normalizeSearchStr(s) {
+      return String(s || '')
+        .toLowerCase()
+        .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()\[\]]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // Cek apakah kata merupakan bagian nama personel di database agar tidak pernah salah dikoreksi sebagai kata perintah
+    function getDatabaseNameWordSet() {
+      const set = new Set();
+      appData.database.forEach(p => {
+        normalizeSearchStr(p.nama || '').split(' ').forEach(w => {
+          if (w.length >= 2) set.add(w);
+        });
+      });
+      return set;
+    }
+
+    // Kode & frasa pangkat + prodi kadet UNHAN RI yang diabaikan saat deteksi nama
+    const CADET_RANK_CODES = new Set([
+      'pk', 'kk', 'sk', 'smk', 'smdk', 'smsk', 'smd', 'sms',
+      'kdt', 'kadet', 'kpk', 'skd', 'sks', 'skm', 'kdm',
+      'prada', 'pratu', 'praka', 'kopda', 'koptu', 'kopka',
+      'serda', 'sertu', 'serka', 'serma', 'pelda', 'peltu',
+      'mhs', 'mahasiswa', 'sersan', 'prajurit', 'kopral', 'mayor'
+    ]);
+
+    const CADET_PRODI_CODES = new Set([
+      'if', 'ti', 'ku', 'kd', 'ked', 'far', 'fa', 'fm', 'mat', 'mtk',
+      'fis', 'kim', 'bio', 'te', 'el', 'tm', 'ms', 'ts', 'si', 'sp',
+      'tk', 'hi', 'ep', 'ek', 'hk', 'sej', 'geo', 'pwk', 'rk', 'rs',
+      'bd', 'bdp', 'thp', 'ptk', 'prk', 'pkn', 'kl', 'ps', 'ilkom',
+      'rek', 'ak', 'mn', 'tp', 'tb', 'ik', 'il', 'ki', 'fi', 'bi', 'ma',
+      'inf', 'elektro', 'mesin', 'sipil', 'informatika', 'kedokteran',
+      'farmasi', 'matematika', 'fisika', 'kimia', 'biologi', 'konstruksi',
+      'sejarah', 'hukum', 'ekonomi', 'komunikasi', 'pertahanan', 'kelautan',
+      'peternakan', 'perikanan', 'pertanian', 'permesinan', 'kapal', 'teknik', 'rekayasa'
+    ]);
+
+    const CADET_RANK_PHRASES = [
+      /^sersan\s+mayor\s+(?:satu|dua|1|2)\s+kadet\b[\s.,/\-:]*/i,
+      /^sersan\s+(?:mayor|satu|dua|kepala|1|2)?\s*kadet\b[\s.,/\-:]*/i,
+      /^kopral\s+(?:satu|dua|kepala|1|2)?\s*kadet\b[\s.,/\-:]*/i,
+      /^prajurit\s+(?:satu|dua|kepala|1|2)?\s*kadet\b[\s.,/\-:]*/i,
+      /^mayor\s+kadet\b[\s.,/\-:]*/i,
+      /^kadet\s+mahasiswa\b[\s.,/\-:]*/i,
+      /^sersan\s+mayor\s+(?:satu|dua|1|2)\b[\s.,/\-:]*/i,
+      /^sersan\s+(?:mayor|satu|dua|kepala)\b[\s.,/\-:]*/i,
+      /^kopral\s+(?:satu|dua|kepala)\b[\s.,/\-:]*/i,
+      /^prajurit\s+(?:satu|dua|kepala)\b[\s.,/\-:]*/i
+    ];
+
+    const CADET_PRODI_PHRASES = [
+      /^teknik\s+informatika\b[\s.,/\-:]*/i,
+      /^teknik\s+elektro\b[\s.,/\-:]*/i,
+      /^teknik\s+mesin\b[\s.,/\-:]*/i,
+      /^teknik\s+sipil\b[\s.,/\-:]*/i,
+      /^teknik\s+kimia\b[\s.,/\-:]*/i,
+      /^teknik\s+konstruksi(?:\s+bangunan\s+militer)?\b[\s.,/\-:]*/i,
+      /^rekayasa\s+konstruksi(?:\s+bangunan\s+militer)?\b[\s.,/\-:]*/i,
+      /^rekayasa\s+sistem\s+komputer\b[\s.,/\-:]*/i,
+      /^hubungan\s+internasional\b[\s.,/\-:]*/i,
+      /^ekonomi\s+pertahanan\b[\s.,/\-:]*/i,
+      /^sejarah\s+militer\b[\s.,/\-:]*/i,
+      /^ilmu\s+komunikasi\b[\s.,/\-:]*/i,
+      /^ilmu\s+kelautan\b[\s.,/\-:]*/i,
+      /^kedokteran(?:\s+militer)?\b[\s.,/\-:]*/i,
+      /^farmasi(?:\s+militer)?\b[\s.,/\-:]*/i,
+      /^informatika(?:\s+militer)?\b[\s.,/\-:]*/i,
+      /^matematika(?:\s+militer)?\b[\s.,/\-:]*/i,
+      /^fisika(?:\s+militer)?\b[\s.,/\-:]*/i,
+      /^kimia(?:\s+militer)?\b[\s.,/\-:]*/i,
+      /^biologi(?:\s+militer)?\b[\s.,/\-:]*/i,
+      /^budidaya\s+(?:pertanian|perikanan|tanaman|ternak)(?:\s+lahan\s+kering)?\b[\s.,/\-:]*/i,
+      /^perikanan\s+tangkap\b[\s.,/\-:]*/i,
+      /^permesinan\s+kapal\b[\s.,/\-:]*/i,
+      /^pengolahan\s+hasil\s+laut\b[\s.,/\-:]*/i,
+      /^teknologi\s+hasil\s+perikanan\b[\s.,/\-:]*/i
+    ];
+
+    const CADET_FUZZY_RANK_WORDS = ['prajurit', 'kopral', 'sersan', 'mayor', 'kadet', 'mahasiswa'];
+    const CADET_FUZZY_PRODI_WORDS = ['informatika', 'kedokteran', 'farmasi', 'matematika', 'fisika', 'kimia', 'biologi', 'elektro', 'mesin', 'sipil', 'teknik', 'rekayasa', 'konstruksi', 'internasional', 'pertahanan', 'kelautan', 'peternakan', 'perikanan', 'pertanian'];
+
+    // Hapus seluruh kode pangkat & prodi kadet (PK IF, SK IF, SMDK KU, Sersan Kadet Informatika, dll.) agar hanya nama personel yang dideteksi
+    function stripCadetPrefix(raw) {
+      let s = String(raw || '').trim();
+      if (!s) return '';
+
+      // Buang catatan tanda kurung berisi pangkat/prodi/cohort/gender (misal "(sersan kadet informatika)", "(CO 4)", "(IF)")
+      s = s.replace(/\(([^)]+)\)/g, (full, inner) => {
+        const low = normalizeSearchStr(inner);
+        const words = low.split(' ').filter(Boolean);
+        if (words.length === 0) return '';
+        const isMeta = words.every(w =>
+          CADET_RANK_CODES.has(w) ||
+          CADET_PRODI_CODES.has(w) ||
+          /^(?:co|cohort|angkatan|c\d+|\d+|satu|dua|1|2|l|p|unhan|ri|militer)$/.test(w) ||
+          CADET_FUZZY_RANK_WORDS.some(rw => calcEditDistance(w, rw, 1) <= 1) ||
+          CADET_FUZZY_PRODI_WORDS.some(pw => calcEditDistance(w, pw, 1) <= 1)
+        );
+        return isMeta ? ' ' : full;
+      }).replace(/\s+/g, ' ').trim();
+
+      // Kumpulkan nama prodi unik dari database untuk pembersihan dinamis
+      const dbProdis = [...new Set(appData.database.map(p => normalizeSearchStr(p.prodi || '')).filter(v => v.length >= 3))]
+        .sort((a, b) => b.length - a.length);
+
+      // Iterasi pembersihan di awal string sampai tidak ada lagi kode pangkat/prodi tersisa (menangani "PK IF SK IF Maharani")
+      let changed = true;
+      let guard = 0;
+      while (changed && guard < 8) {
+        changed = false;
+        guard++;
+        const before = s;
+
+        // Normalisasi pemisah seperti "PK/IF", "SK.IF.", "PK-IF"
+        s = s.replace(/^([a-zA-Z]{2,5})\s*[/.\-]\s*([a-zA-Z]{2,5})\b[\s.,/\-]*/, (m, g1, g2) => {
+          if (CADET_RANK_CODES.has(g1.toLowerCase())) return `${g1} ${g2} `;
+          return m;
+        });
+
+        // 1) Frasa pangkat multi-kata
+        for (const rx of CADET_RANK_PHRASES) {
+          const m = s.match(rx);
+          if (m && s.slice(m[0].length).trim().length >= 2) {
+            s = s.slice(m[0].length).trim();
+            changed = true;
+            break;
+          }
+        }
+        if (changed) continue;
+
+        // 2) Gabungan tanpa spasi: pkif, skif, smdkku, kkte, dll.
+        const mJoined = s.match(/^(smdk|smsk|smk|pk|sk|kk)(if|ti|ku|kd|ked|far|fa|fm|mat|mtk|fis|kim|bio|te|tm|ts|si|tk|hi|ep|hk|pwk|rk|rs|bdp|thp|ptk|prk|pkn)\b[\s.,/\-:]*/i);
+        if (mJoined && s.slice(mJoined[0].length).trim().length >= 2) {
+          s = s.slice(mJoined[0].length).trim();
+          changed = true;
+          continue;
+        }
+
+        // 3) Frasa prodi multi-kata
+        for (const rx of CADET_PRODI_PHRASES) {
+          const m = s.match(rx);
+          if (m && s.slice(m[0].length).trim().length >= 2) {
+            s = s.slice(m[0].length).trim();
+            changed = true;
+            break;
+          }
+        }
+        if (changed) continue;
+
+        // 4) Prodi dinamis dari database (misal prodi custom di Excel UNHAN RI)
+        const sLowNorm = normalizeSearchStr(s);
+        for (const pr of dbProdis) {
+          if (sLowNorm.startsWith(pr + ' ') && sLowNorm.length > pr.length + 2) {
+            const prWords = pr.split(' ').length;
+            const tokMatches = s.match(new RegExp(`^(?:\\S+[\\s.,/\\-:]*){${prWords}}`));
+            if (tokMatches && s.slice(tokMatches[0].length).trim().length >= 2) {
+              s = s.slice(tokMatches[0].length).trim();
+              changed = true;
+              break;
+            }
+          }
+        }
+        if (changed) continue;
+
+        // 5) Token tunggal pangkat / prodi (termasuk toleransi typo kata panjang seperti "sersn", "informtika")
+        const mTok = s.match(/^([a-zA-Z]{2,16})\b[\s.,/\-:]*/);
+        if (mTok && s.slice(mTok[0].length).trim().length >= 2) {
+          const w = mTok[1].toLowerCase();
+          // Lindungi awalan nama umum Indonesia/Bali (Ni, La, Wa, Al, El, De, Da)
+          const protectedNamePrefix = new Set(['ni', 'la', 'wa', 'al', 'el', 'de', 'da', 'di', 'muh', 'moh', 'abd', 'sri', 'adi', 'ari', 'ayu', 'eka', 'tri', 'dwi']);
+          if (!protectedNamePrefix.has(w)) {
+            const isExactRankOrProdi = CADET_RANK_CODES.has(w) || CADET_PRODI_CODES.has(w);
+            const isFuzzyRankOrProdi = w.length >= 5 && (
+              CADET_FUZZY_RANK_WORDS.some(rw => calcEditDistance(w, rw, 1) <= 1) ||
+              CADET_FUZZY_PRODI_WORDS.some(pw => calcEditDistance(w, pw, w.length >= 7 ? 2 : 1) <= (w.length >= 7 ? 2 : 1))
+            );
+            if (isExactRankOrProdi || isFuzzyRankOrProdi) {
+              s = s.slice(mTok[0].length).trim();
+              changed = true;
               continue;
             }
           }
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return await res.json();
-        } catch (err) {
-          if (attempt < maxRetries) {
-            await new Promise(r => setTimeout(r, delay));
-            delay *= 2;
+        }
+
+        if (s === before) break;
+      }
+
+      // Bersihkan akhiran cohort / kode pangkat+prodi di belakang nama (misal "Maharani PK IF", "Maharani CO 4")
+      s = s.replace(/\s+\b(?:cohort|co|angkatan)\s*\.?\s*\d+[a-zA-Z]?\b\s*$/i, '').trim();
+      s = s.replace(/\s+\b(?:smdk|smsk|smk|pk|sk|kk)\s+(?:if|ti|ku|kd|ked|far|fa|fm|mat|mtk|fis|kim|bio|te|tm|ts|si|tk|hi|ep|hk)\b\s*$/i, '').trim();
+      s = s.replace(/^[\s.,/\-:]+|[\s.,/\-:]+$/g, '').trim();
+
+      return s;
+    }
+
+    // Normalisasi typo pada kata perintah bahasa Indonesia (aman, tidak mengubah nama orang di database)
+    const COMMAND_TYPO_MAP = {
+      // Verb masukkan
+      'masukan': 'masukkan', 'msukan': 'masukkan', 'msukkan': 'masukkan', 'masukin': 'masukkan',
+      'masukkin': 'masukkan', 'msukin': 'masukkan', 'masukiin': 'masukkan', 'mskan': 'masukkan',
+      'mskin': 'masukkan', 'maukkan': 'masukkan', 'masukanlah': 'masukkan',
+      'tmbah': 'tambahkan', 'tmbahkan': 'tambahkan', 'tambahkn': 'tambahkan', 'tambahin': 'tambahkan',
+      'tmbhin': 'tambahkan', 'tmbh': 'tambahkan', 'tmbhkan': 'tambahkan',
+      'isikn': 'isikan', 'isii': 'isi', 'inpt': 'input', 'inptkan': 'input', 'inputkn': 'input',
+      'taro': 'taruh', 'taroh': 'taruh', 'simpen': 'simpan', 'daftarkn': 'daftarkan',
+      // Verb hapus
+      'hpus': 'hapus', 'hapuss': 'hapus', 'hpuskan': 'hapus', 'hapuskan': 'hapus', 'hpusin': 'hapus',
+      'hapusin': 'hapus', 'delet': 'hapus', 'dlete': 'hapus', 'delete': 'hapus', 'rmove': 'hapus',
+      'remove': 'hapus', 'keluarin': 'keluarkan', 'keluarkn': 'keluarkan', 'kluarkan': 'keluarkan',
+      'ilangin': 'hapus', 'hilangin': 'hapus', 'hilangkan': 'hapus', 'buangin': 'buang',
+      // Verb buat
+      'baut': 'buat', 'buatt': 'buat', 'buatkn': 'buat', 'buatkan': 'buat', 'buatn': 'buat',
+      'bkin': 'buat', 'bikn': 'buat', 'bikin': 'buat', 'bikinin': 'buat', 'bikinkan': 'buat',
+      // Verb pindah
+      'pndah': 'pindahkan', 'pindah': 'pindahkan', 'pindahin': 'pindahkan', 'pndahin': 'pindahkan',
+      'pindahkn': 'pindahkan', 'pndahkan': 'pindahkan', 'gesr': 'pindahkan', 'geser': 'pindahkan', 'move': 'pindahkan',
+      // Verb ubah / ganti
+      'ubh': 'ubah', 'ubahkan': 'ubah', 'ubahin': 'ubah', 'gnti': 'ubah', 'ganti': 'ubah',
+      'gantiin': 'ubah', 'gntikan': 'ubah', 'renam': 'ubah', 'rename': 'ubah', 'edit': 'ubah', 'set': 'ubah',
+      // Verb pilih / cari
+      'plih': 'pilih', 'pilihkn': 'pilih', 'pilihkan': 'pilih', 'pilihin': 'pilih',
+      'ambilkn': 'ambil', 'ambilin': 'ambil', 'ambilkan': 'ambil', 'cri': 'cari', 'carikn': 'cari', 'carikan': 'cari', 'cariin': 'cari',
+      // Verb urut / rapikan / kosongkan / duplikat / buka / export
+      'urutkn': 'urutkan', 'urutin': 'urutkan', 'urut': 'urutkan', 'sort': 'urutkan', 'sortir': 'urutkan',
+      'rapikn': 'rapikan', 'rapihin': 'rapikan', 'bersihkn': 'rapikan', 'bersihin': 'rapikan', 'bersihkan': 'rapikan',
+      'ksongkan': 'kosongkan', 'kosongin': 'kosongkan', 'ksongin': 'kosongkan', 'clear': 'kosongkan',
+      'duplikatkan': 'duplikat', 'duplicat': 'duplikat', 'copy': 'duplikat',
+      'ekspor': 'export', 'eksport': 'export', 'unduh': 'export', 'download': 'export',
+      'salinin': 'salin', 'kopi': 'salin',
+      // Kata objek & penghubung
+      'subab': 'sub', 'subbab': 'sub', 'subbbab': 'sub', 'subb': 'sub', 'subbag': 'sub', 'subbagian': 'sub', 'subagian': 'sub',
+      'taab': 'tab', 'shet': 'tab', 'sheet': 'tab', 'lembar': 'tab',
+      'bru': 'baru', 'baruu': 'baru', 'new': 'baru',
+      'yitu': 'yaitu', 'yaituu': 'yaitu', 'brnama': 'bernama', 'namany': 'namanya', 'brjudul': 'berjudul',
+      'sbg': 'sebagai', 'sbgai': 'sebagai', 'sebgai': 'sebagai', 'sbgi': 'sebagai', 'jdi': 'jadi', 'jadii': 'jadi', 'menjadi': 'jadi',
+      'tanggl': 'tanggal', 'tnggal': 'tanggal', 'tnggl': 'tanggal', 'tgl': 'tanggal', 'date': 'tanggal',
+      'klom': 'kolom', 'kolm': 'kolom', 'column': 'kolom',
+      'jdul': 'judul', 'judl': 'judul', 'dokmen': 'dokumen', 'dkumen': 'dokumen', 'file': 'dokumen',
+      'kptal': 'kapital', 'kapitl': 'kapital', 'hurufbesar': 'kapital', 'uppercase': 'kapital',
+      'aktifkn': 'aktifkan', 'nyalakan': 'aktifkan', 'nyalain': 'aktifkan', 'hidupkan': 'aktifkan',
+      'matikn': 'matikan', 'matiin': 'matikan', 'nonaktifkan': 'matikan',
+      'permpuan': 'perempuan', 'perempun': 'perempuan', 'prem': 'perempuan', 'cewe': 'perempuan', 'cewek': 'perempuan', 'wanita': 'perempuan', 'putri': 'perempuan',
+      'lakilaki': 'laki-laki', 'laki2': 'laki-laki', 'cowo': 'laki-laki', 'cowok': 'laki-laki', 'pria': 'laki-laki', 'putra': 'laki-laki',
+      'jrang': 'jarang', 'blm': 'belum', 'blum': 'belum', 'palingdikit': 'sedikit', 'dikit': 'sedikit',
+      'tuker': 'tukar', 'tukerin': 'tukar', 'tukarkan': 'tukar', 'tkr': 'tukar', 'swap': 'tukar', 'replace': 'tukar',
+      'bgirata': 'bagi rata', 'bagiin': 'bagi', 'bagikan': 'bagi', 'sebar': 'bagi', 'sebarin': 'bagi', 'distribusikan': 'bagi',
+      'dobel': 'duplikat', 'double': 'duplikat', 'ganda': 'duplikat', 'kembar': 'duplikat',
+      'batalin': 'undo', 'batalkan': 'undo', 'kembalikan': 'undo', 'ulangi': 'redo'
+    };
+
+    const FUZZY_CMD_VERBS = [
+      'masukkan', 'tambahkan', 'hapus', 'buat', 'pindahkan', 'ubah', 'pilih',
+      'urutkan', 'rapikan', 'kosongkan', 'duplikat', 'export', 'salin', 'aktifkan', 'matikan'
+    ];
+
+    const FUZZY_CMD_NOUNS = [
+      'subbab', 'bernama', 'berjudul', 'yaitu', 'sebagai', 'tanggal', 'dokumen', 'kolom', 'bagian', 'perempuan', 'cohort', 'angkatan'
+    ];
+
+    function normalizeCommandTypos(clause, dbNameWords) {
+      const tokens = clause.split(/(\s+)/);
+      let wordPos = 0;
+      let prevCanonical = '';
+
+      return tokens.map(tok => {
+        if (!tok.trim()) return tok;
+        const mWrap = tok.match(/^([^a-zA-Z0-9]*)([a-zA-Z0-9\-]+)([^a-zA-Z0-9]*)$/);
+        if (!mWrap) { wordPos++; return tok; }
+        const [, pre, core, post] = mWrap;
+        const low = core.toLowerCase();
+        wordPos++;
+
+        // Jangan pernah sentuh angka/NIM, atau kata yang benar-benar ada di nama database (kecuali persis di peta typo di posisi perintah)
+        if (/^\d+$/.test(low)) { prevCanonical = low; return tok; }
+        const isDbName = dbNameWords.has(low);
+
+        // 1) Cocok langsung di kamus typo
+        if (COMMAND_TYPO_MAP[low]) {
+          const mapped = COMMAND_TYPO_MAP[low];
+          const inCommandSlot = wordPos <= 3 || ['ke', 'di', 'pada', 'dari', 'sub', 'pers', 'tab', 'kolom', 'judul', 'ubah', 'buat', 'hapus', 'pindahkan', 'urutkan', 'baru', 'yang'].includes(prevCanonical);
+          if (!isDbName || inCommandSlot) {
+            prevCanonical = mapped;
+            return pre + mapped + post;
+          }
+        }
+
+        // 2) Fuzzy typo jarak 1-2 khusus kata perintah panjang (>=5 huruf) yang BUKAN nama di database
+        if (!isDbName && low.length >= 5) {
+          const maxD = low.length >= 7 ? 2 : 1;
+          if (wordPos <= 2) {
+            for (const v of FUZZY_CMD_VERBS) {
+              if (calcEditDistance(low, v, maxD) <= maxD) {
+                prevCanonical = v;
+                return pre + v + post;
+              }
+            }
+          }
+          for (const n of FUZZY_CMD_NOUNS) {
+            if (calcEditDistance(low, n, maxD) <= maxD) {
+              const out = n === 'subbab' ? 'sub' : n;
+              prevCanonical = out;
+              return pre + out + post;
+            }
+          }
+        }
+
+        prevCanonical = low;
+        return tok;
+      }).join('');
+    }
+
+    // Parse tanggal Indonesia (misal "17 agustus 2026", "17/08/2026", "2026-08-17", "besok", "hari ini")
+    function parseIndonesianDate(str) {
+      const s = String(str || '').trim().toLowerCase();
+      if (!s) return null;
+      const now = new Date();
+      if (s === 'hari ini' || s === 'today') return now.toISOString().slice(0, 10);
+      if (s === 'besok' || s === 'tomorrow') {
+        const d = new Date(now.getTime() + 86400000);
+        return d.toISOString().slice(0, 10);
+      }
+      if (s === 'lusa') {
+        const d = new Date(now.getTime() + 172800000);
+        return d.toISOString().slice(0, 10);
+      }
+
+      // ISO YYYY-MM-DD
+      const mIso = s.match(/^(\d{4})[\-\/](\d{1,2})[\-\/](\d{1,2})$/);
+      if (mIso) {
+        return `${mIso[1]}-${mIso[2].padStart(2, '0')}-${mIso[3].padStart(2, '0')}`;
+      }
+
+      // DD/MM/YYYY atau DD-MM-YYYY
+      const mDmy = s.match(/^(\d{1,2})[\-\/\.](\d{1,2})[\-\/\.](\d{2,4})$/);
+      if (mDmy) {
+        const yr = mDmy[3].length === 2 ? `20${mDmy[3]}` : mDmy[3];
+        return `${yr}-${mDmy[2].padStart(2, '0')}-${mDmy[1].padStart(2, '0')}`;
+      }
+
+      // DD Bulan YYYY (tahan typo nama bulan)
+      const monthNames = [
+        ['januari', 'jan', 'january'],
+        ['februari', 'feb', 'pebruari', 'february'],
+        ['maret', 'mar', 'march'],
+        ['april', 'apr'],
+        ['mei', 'may'],
+        ['juni', 'jun', 'june'],
+        ['juli', 'jul', 'july'],
+        ['agustus', 'agu', 'ags', 'august', 'aug'],
+        ['september', 'sep', 'sept'],
+        ['oktober', 'okt', 'oct', 'october'],
+        ['november', 'nov', 'nop', 'nopember'],
+        ['desember', 'des', 'dec', 'december']
+      ];
+      const mText = s.match(/^(\d{1,2})\s+([a-z]+)(?:\s+(\d{2,4}))?$/);
+      if (mText) {
+        const day = mText[1].padStart(2, '0');
+        const mTok = mText[2];
+        const yr = mText[3] ? (mText[3].length === 2 ? `20${mText[3]}` : mText[3]) : String(now.getFullYear());
+        let foundMonth = -1;
+        for (let i = 0; i < monthNames.length; i++) {
+          if (monthNames[i].some(alias => alias === mTok || (mTok.length >= 4 && calcEditDistance(mTok, alias, 2) <= (alias.length >= 6 ? 2 : 1)))) {
+            foundMonth = i + 1;
+            break;
+          }
+        }
+        if (foundMonth > 0) {
+          return `${yr}-${String(foundMonth).padStart(2, '0')}-${day}`;
+        }
+      }
+      return null;
+    }
+
+    // Cek kemiripan kerangka konsonan untuk typo berat (misal "mhrani" / "maharni" -> "maharani")
+    function consonantSkeleton(w) {
+      return w.replace(/[aiueo]/g, '');
+    }
+
+    // Cari seluruh kandidat personel yang cocok (otomatis abaikan PK IF / SK IF / Sersan Kadet Informatika + tahan typo)
+    function findPersonCandidatesLocal(rawQueryName) {
+      const stripped = stripCadetPrefix(rawQueryName);
+      const tryList = stripped && stripped.toLowerCase() !== rawQueryName.trim().toLowerCase()
+        ? [stripped, rawQueryName.trim()]
+        : [rawQueryName.trim()];
+
+      // Tahap 1–7: Pencocokan ketat & fuzzy standar
+      for (const candidateQuery of tryList) {
+        const qNorm = normalizeSearchStr(candidateQuery);
+        if (!qNorm) continue;
+        const qTokens = qNorm.split(' ').filter(Boolean);
+        const scored = [];
+
+        appData.database.forEach(p => {
+          const namaNorm = normalizeSearchStr(p.nama || '');
+          const nimNorm = normalizeSearchStr(p.nim || '');
+          const pWords = namaNorm.split(' ').filter(Boolean);
+          const fullMeta = `${namaNorm} ${nimNorm} ${normalizeSearchStr(p.prodi || '')} ${normalizeSearchStr(p.cohort || '')}`;
+
+          let score = 0;
+          if (nimNorm && qNorm === nimNorm) score = 1000;
+          else if (namaNorm === qNorm) score = 950;
+          else if (qTokens.every(t => pWords.includes(t))) {
+            score = 840 + (namaNorm.startsWith(qNorm) ? 70 : (pWords[0] === qTokens[0] ? 45 : 0)) + Math.round((qTokens.length / Math.max(1, pWords.length)) * 30);
+          } else if (qTokens.every(t => pWords.some(w => w.startsWith(t)))) {
+            score = 700 + (namaNorm.startsWith(qNorm) ? 60 : 0) + Math.round((qTokens.length / Math.max(1, pWords.length)) * 20);
+          } else if (qTokens.every(t => namaNorm.includes(t) || (nimNorm && nimNorm.includes(t)))) {
+            score = 560 + (namaNorm.includes(qNorm) ? 40 : 0);
+          } else if (qTokens.length >= 2 && qTokens.every(t => fullMeta.includes(t)) && qTokens.some(t => namaNorm.includes(t))) {
+            score = 510;
           } else {
-            throw err;
+            let totalDist = 0;
+            let allFuzzy = true;
+            for (const t of qTokens) {
+              if (t.length < 3) {
+                if (!pWords.some(w => w.startsWith(t))) { allFuzzy = false; break; }
+                continue;
+              }
+              const maxDist = t.length >= 7 ? 2 : 1;
+              let bestWordDist = 99;
+              const tSkel = consonantSkeleton(t);
+              for (const w of pWords) {
+                if (w.startsWith(t) || w.includes(t)) { bestWordDist = 0; break; }
+                const d = calcEditDistance(t, w, maxDist);
+                if (d < bestWordDist) bestWordDist = d;
+                if (w.length > t.length && t.length >= 4) {
+                  const dPref = calcEditDistance(t, w.slice(0, t.length), 1);
+                  if (dPref < bestWordDist) bestWordDist = dPref + 0.3;
+                }
+                if (tSkel.length >= 3 && tSkel === consonantSkeleton(w) && Math.abs(t.length - w.length) <= 2) {
+                  if (1 < bestWordDist) bestWordDist = 1;
+                }
+                if (bestWordDist === 0) break;
+              }
+              if (bestWordDist <= maxDist) totalDist += bestWordDist;
+              else { allFuzzy = false; break; }
+            }
+            if (allFuzzy && qTokens.length > 0) score = Math.round(420 - totalDist * 55);
+          }
+
+          if (score > 0) scored.push({ p, score });
+        });
+
+        if (scored.length > 0) {
+          scored.sort((a, b) => b.score - a.score || a.p.nama.length - b.p.nama.length || a.p.nama.localeCompare(b.p.nama));
+          return { cleanedQuery: candidateQuery, candidates: scored.slice(0, 15).map(x => x.p) };
+        }
+      }
+
+      // Tahap 8 (Universal): Ekstrak nama/NIM walau diapit kode tambahan bebas di luar contoh
+      const allNorm = normalizeSearchStr(rawQueryName);
+      if (!allNorm) return { cleanedQuery: stripped || rawQueryName.trim(), candidates: [] };
+      const rawTokens = allNorm.split(' ').filter(Boolean);
+
+      // 8a. Deteksi NIM (>=6 digit) di posisi mana pun pada baris
+      for (const tok of rawTokens) {
+        if (/^\d{6,}$/.test(tok)) {
+          const byNim = appData.database.filter(p => normalizeSearchStr(p.nim || '') === tok);
+          if (byNim.length > 0) return { cleanedQuery: tok, candidates: byNim };
+        }
+      }
+
+      // 8b. Cocokkan irisan token terhadap nama di database (abaikan kode/noise asing yang tidak cocok)
+      const dbNameWords = getDatabaseNameWordSet();
+      const genericStop = new Set([
+        'list', 'daftar', 'rekap', 'data', 'nama', 'personel', 'personil', 'pers', 'kadet', 'mahasiswa', 'mhs',
+        'ikut', 'mengikuti', 'peserta', 'anggota', 'tim', 'team', 'regu', 'pasukan', 'batalyon', 'kompi', 'pleton',
+        'kegiatan', 'lomba', 'acara', 'cabang', 'ukm', 'yang', 'yg', 'untuk', 'utk', 'hadir', 'izin', 'sakit',
+        'lunas', 'belum', 'sudah', 'fix', 'oke', 'ok', 'acc', 'siap', 'baru', 'sub', 'bab', 'subbab', 'bagian',
+        'posisi', 'tugas', 'sebagai', 'jadi', 'dari', 'ke', 'di', 'pada', 'dan', 'atau', 'dengan', 'cohort',
+        'co', 'angkatan', 'prodi', 'fakultas', 'unhan', 'ri', 'militer', 'no', 'urut', 'hp', 'wa', 'nim', 'pangkat'
+      ]);
+
+      const usefulTokens = rawTokens.filter(t => {
+        if (t.length < 2 || /^\d+$/.test(t)) return false;
+        if (dbNameWords.has(t)) return true; // Jangan pernah buang kata yang memang ada di nama DB (mis. Putri/Putra/Sri)
+        return !genericStop.has(t) && !CADET_RANK_CODES.has(t) && !CADET_PRODI_CODES.has(t);
+      });
+
+      const noiseScored = [];
+      appData.database.forEach(p => {
+        const pWords = normalizeSearchStr(p.nama || '').split(' ').filter(Boolean);
+        const usedIdx = new Set();
+        const matchedTokens = [];
+        let exactHits = 0;
+        let penalty = 0;
+
+        for (const t of usefulTokens) {
+          let bestIdx = -1;
+          let quality = 0; // 3=exact, 2=prefix(>=4), 1=fuzzy(>=5)
+          for (let i = 0; i < pWords.length; i++) {
+            if (usedIdx.has(i)) continue;
+            const pw = pWords[i];
+            if (t === pw) { bestIdx = i; quality = 3; break; }
+            if (t.length >= 4 && pw.startsWith(t) && quality < 2) { bestIdx = i; quality = 2; }
+            else if (t.length >= 5 && quality < 1) {
+              const maxD = t.length >= 7 ? 2 : 1;
+              if (calcEditDistance(t, pw, maxD) <= maxD) { bestIdx = i; quality = 1; }
+            }
+          }
+          if (bestIdx !== -1) {
+            usedIdx.add(bestIdx);
+            matchedTokens.push(t);
+            if (quality === 3) exactHits++;
+            else if (quality === 2) penalty += 15;
+            else penalty += 45;
+          }
+        }
+
+        if (matchedTokens.length === 0) return;
+        // Minimal 2 kata nama cocok, ATAU 1 kata khas minimal 4 huruf
+        if (matchedTokens.length === 1 && matchedTokens[0].length < 4) return;
+
+        const score = matchedTokens.length * 260 + exactHits * 70 - penalty + Math.round((matchedTokens.length / Math.max(1, pWords.length)) * 40);
+        noiseScored.push({ p, score, via: matchedTokens.join(' ') });
+      });
+
+      if (noiseScored.length > 0) {
+        noiseScored.sort((a, b) => b.score - a.score || a.p.nama.length - b.p.nama.length || a.p.nama.localeCompare(b.p.nama));
+        const topScore = noiseScored[0].score;
+        const filtered = noiseScored.filter(x => x.score >= topScore - 120).slice(0, 15);
+        return {
+          cleanedQuery: filtered[0].via || stripped || rawQueryName.trim(),
+          candidates: filtered.map(x => x.p)
+        };
+      }
+
+      return { cleanedQuery: stripped || rawQueryName.trim(), candidates: [] };
+    }
+
+    // Pencocokan prodi tahan typo (termasuk singkatan IF, KU, FAR, TE, TM, TS, MAT, FIS, KIM, BIO)
+    function matchProdiFromText(lowerText) {
+      const uniqueProdis = [...new Set(appData.database.map(p => String(p.prodi || '').trim()).filter(Boolean))]
+        .sort((a, b) => b.length - a.length);
+      if (uniqueProdis.length === 0) return '';
+
+      // 1) Cocok langsung nama prodi
+      for (const pr of uniqueProdis) {
+        const prLow = pr.toLowerCase();
+        if (prLow.length >= 3 && lowerText.includes(prLow)) return pr;
+      }
+
+      // 2) Cocok singkatan prodi umum UNHAN RI
+      const prodiAliasMap = {
+        'if': 'informatika', 'ti': 'informatika', 'inf': 'informatika',
+        'ku': 'kedokteran', 'ked': 'kedokteran', 'kd': 'kedokteran',
+        'far': 'farmasi', 'fm': 'farmasi', 'fa': 'farmasi',
+        'mat': 'matematika', 'mtk': 'matematika',
+        'fis': 'fisika', 'kim': 'kimia', 'bio': 'biologi',
+        'te': 'elektro', 'tm': 'mesin', 'ts': 'sipil', 'tk': 'konstruksi',
+        'hi': 'hubungan internasional', 'sej': 'sejarah'
+      };
+      const mAlias = lowerText.match(/\b(?:prodi\s+)?(if|ti|inf|ku|ked|kd|far|fm|fa|mat|mtk|fis|kim|bio|te|tm|ts|tk|hi|sej)\b/);
+      if (mAlias) {
+        const targetWord = prodiAliasMap[mAlias[1]];
+        const hit = uniqueProdis.find(pr => pr.toLowerCase().includes(targetWord));
+        if (hit) return hit;
+      }
+
+      // 3) Fuzzy typo setelah kata "prodi" atau pada token panjang (>=5 huruf)
+      const tokens = lowerText.split(/\s+/).filter(Boolean);
+      for (const tok of tokens) {
+        if (tok.length < 5) continue;
+        const maxD = tok.length >= 7 ? 2 : 1;
+        for (const pr of uniqueProdis) {
+          const prWords = normalizeSearchStr(pr).split(' ');
+          if (prWords.some(pw => pw.length >= 4 && calcEditDistance(tok, pw, maxD) <= maxD)) {
+            return pr;
           }
         }
       }
+      return '';
+    }
+
+    // Pilih personel otomatis dari seluruh database berdasarkan kriteria & pemerataan tugas (dipakai Cloud AI & Lokal)
+    function selectPeopleByCriteria(opts, sh, wb, alreadyPlannedIds) {
+      const count = Math.max(1, Math.min(200, parseInt(opts.count, 10) || 1));
+      const wantJk = opts.jk ? normalizeGender(opts.jk) : '';
+      const wantProdi = opts.prodi ? (matchProdiFromText(String(opts.prodi).toLowerCase()) || String(opts.prodi).trim()) : '';
+      const wantCohort = opts.cohort ? String(opts.cohort).toLowerCase().replace(/^(?:cohort|co|angkatan)\s*\.?\s*/i, '').trim() : '';
+      const wantPangkat = opts.pangkat ? String(opts.pangkat).trim().toLowerCase() : '';
+      const wantZeroDuty = Boolean(opts.zeroDutyOnly);
+
+      const existingInTab = getAllPersonIdsInSheet(sh);
+      let pool = appData.database.filter(p => {
+        if (wantJk && normalizeGender(p.jk) !== wantJk) return false;
+        if (wantProdi) {
+          const pp = String(p.prodi || '').trim().toLowerCase();
+          if (pp !== wantProdi.toLowerCase() && !pp.includes(wantProdi.toLowerCase())) return false;
+        }
+        if (wantPangkat && !String(p.pangkat || '').toLowerCase().includes(wantPangkat)) return false;
+        if (wantCohort) {
+          const pc = String(p.cohort || '').toLowerCase();
+          const digits = pc.match(/\d+/)?.[0] || '';
+          if (pc !== wantCohort && digits !== wantCohort && !pc.includes(wantCohort)) return false;
+        }
+        if (wantZeroDuty && getPersonAssignmentCount(p.id) !== 0) return false;
+        return true;
+      });
+
+      pool.sort((a, b) => {
+        const aUsed = (existingInTab.has(a.id) || alreadyPlannedIds.has(a.id)) ? 1 : 0;
+        const bUsed = (existingInTab.has(b.id) || alreadyPlannedIds.has(b.id)) ? 1 : 0;
+        if (aUsed !== bUsed) return aUsed - bUsed;
+
+        const aConf = checkPersonConflictForSheet(a.id, sh, wb).length > 0 ? 1 : 0;
+        const bConf = checkPersonConflictForSheet(b.id, sh, wb).length > 0 ? 1 : 0;
+        if (aConf !== bConf) return aConf - bConf;
+
+        return getPersonAssignmentCount(a.id) - getPersonAssignmentCount(b.id) || a.nama.localeCompare(b.nama);
+      });
+
+      const picked = pool.slice(0, count);
+      const descParts = [`${picked.length}/${count} org`];
+      if (wantJk) descParts.push(wantJk === 'L' ? 'L' : 'P');
+      if (wantProdi) descParts.push(wantProdi);
+      if (wantCohort) descParts.push(`Cohort ${wantCohort.toUpperCase()}`);
+      if (wantZeroDuty) descParts.push('0x tugas');
+      return { picked, label: `Kriteria: ${descParts.join(' • ')}` };
+    }
+
+    // Deteksi perintah pemilihan otomatis berbasis kriteria (jumlah + prodi/cohort/gender/pemerataan)
+    function tryMatchCriteriaQuery(rawQuery, sh, wb, alreadyPlannedIds) {
+      const text = rawQuery.trim();
+      const lower = text.toLowerCase();
+
+      const countMatch = lower.match(/\b(\d{1,3})\s*(?:orang|org|pers(?:onel|onil)?|kadet|mahasiswa|laki-laki|laki|pria|cowok|putra|perempuan|wanita|cewek|putri|prodi|cohort|co|angkatan|dari|yang)?\b/);
+      if (!countMatch) return null;
+      if (/\b\d{6,}\b/.test(lower)) return null;
+
+      const count = parseInt(countMatch[1], 10);
+      if (!count || count <= 0 || count > 200) return null;
+
+      let wantJk = '';
+      if (/\b(laki-laki|laki|pria|cowok|putra)\b/.test(lower)) wantJk = 'L';
+      else if (/\b(perempuan|wanita|cewek|putri)\b/.test(lower)) wantJk = 'P';
+
+      let wantCohort = '';
+      const cohortNumMatch = lower.match(/\b(?:cohort|co|angkatan)\s*\.?\s*([0-9a-zA-Z]+)\b/);
+      if (cohortNumMatch) wantCohort = cohortNumMatch[1].toLowerCase();
+
+      const wantProdi = matchProdiFromText(lower);
+
+      const uniquePangkats = [...new Set(appData.database.map(p => String(p.pangkat || '').trim()).filter(Boolean))]
+        .sort((a, b) => b.length - a.length);
+      let wantPangkat = '';
+      for (const pk of uniquePangkats) {
+        if (pk.length >= 4 && lower.includes(pk.toLowerCase())) { wantPangkat = pk; break; }
+      }
+
+      const wantZeroDuty = /\b(belum\s+pernah\s+tugas|belum\s+tugas|belum\s+bertugas|0x)\b/.test(lower);
+      const wantFairness = /\b(jarang|sedikit|pemerataan|merata|paling\s+sedikit|acak|random|bebas|orang|org|pers(?:onel)?|kadet)\b/.test(lower);
+
+      if (!(wantJk || wantCohort || wantProdi || wantPangkat || wantZeroDuty || wantFairness)) return null;
+
+      const existingInTab = getAllPersonIdsInSheet(sh);
+      let pool = appData.database.filter(p => {
+        if (wantJk && normalizeGender(p.jk) !== wantJk) return false;
+        if (wantProdi && String(p.prodi || '').trim().toLowerCase() !== wantProdi.toLowerCase()) return false;
+        if (wantPangkat && String(p.pangkat || '').trim().toLowerCase() !== wantPangkat.toLowerCase()) return false;
+        if (wantCohort) {
+          const pc = String(p.cohort || '').toLowerCase();
+          const digits = pc.match(/\d+/)?.[0] || '';
+          if (pc !== wantCohort && digits !== wantCohort && !pc.includes(wantCohort)) return false;
+        }
+        if (wantZeroDuty && getPersonAssignmentCount(p.id) !== 0) return false;
+        return true;
+      });
+
+      pool.sort((a, b) => {
+        const aUsed = (existingInTab.has(a.id) || alreadyPlannedIds.has(a.id)) ? 1 : 0;
+        const bUsed = (existingInTab.has(b.id) || alreadyPlannedIds.has(b.id)) ? 1 : 0;
+        if (aUsed !== bUsed) return aUsed - bUsed;
+
+        const aConf = checkPersonConflictForSheet(a.id, sh, wb).length > 0 ? 1 : 0;
+        const bConf = checkPersonConflictForSheet(b.id, sh, wb).length > 0 ? 1 : 0;
+        if (aConf !== bConf) return aConf - bConf;
+
+        return getPersonAssignmentCount(a.id) - getPersonAssignmentCount(b.id) || a.nama.localeCompare(b.nama);
+      });
+
+      const picked = pool.slice(0, count);
+      const descParts = [`${picked.length}/${count} org`];
+      if (wantJk) descParts.push(wantJk === 'L' ? 'L' : 'P');
+      if (wantProdi) descParts.push(wantProdi);
+      if (wantCohort) descParts.push(`Cohort ${wantCohort.toUpperCase()}`);
+      if (wantZeroDuty) descParts.push('0x tugas');
+
+      return { picked, label: `Kriteria: ${descParts.join(' • ')}` };
+    }
+
+    // Cari baris di sheet aktif berdasarkan query nama (mendukung strip PK IF / SK IF + typo)
+    function findMatchingRowsInSheet(sh, rawNameQuery, optionalSecName = null) {
+      const cleaned = stripCadetPrefix(rawNameQuery);
+      const qLow = normalizeSearchStr(cleaned || rawNameQuery);
+      if (!qLow) return [];
+      const qTokens = qLow.split(' ').filter(Boolean);
+      const namaCol = sh.columns.find(c => c.dbKey === 'nama') || sh.columns[0];
+      const nimCol = sh.columns.find(c => c.dbKey === 'nim');
+      const hits = [];
+
+      sh.sections.forEach(sec => {
+        if (optionalSecName) {
+          const sTitle = normalizeSearchStr(sec.title);
+          const oTitle = normalizeSearchStr(optionalSecName);
+          if (sTitle !== oTitle && calcEditDistance(sTitle, oTitle, 1) > 1) return;
+        }
+        sec.rows.forEach(r => {
+          if (!isRowHasContent(r)) return;
+          const rName = normalizeSearchStr(namaCol ? r.cells[namaCol.id] : '');
+          const rNim = normalizeSearchStr(nimCol ? r.cells[nimCol.id] : '');
+          const rWords = rName.split(' ').filter(Boolean);
+          const matched = (rNim && rNim === qLow) ||
+            (rName && qTokens.every(t => rName.includes(t) || rWords.some(w => t.length >= 4 && calcEditDistance(t, w, t.length >= 7 ? 2 : 1) <= (t.length >= 7 ? 2 : 1))));
+          if (matched) {
+            hits.push({
+              secId: sec.id,
+              secTitle: sec.title || 'Utama',
+              rowId: r.id,
+              personName: (namaCol ? r.cells[namaCol.id] : '') || cleaned
+            });
+          }
+        });
+      });
+      return hits;
+    }
+
+    // Cari Sub yang ada secara tahan typo (termasuk nomor Sub seperti "sub 1")
+    function findExistingSectionFuzzy(sh, querySecName) {
+      const q = String(querySecName || '').trim();
+      if (!q) return null;
+      const mNum = q.match(/^(\d+)$/);
+      if (mNum) {
+        const idx = parseInt(mNum[1], 10) - 1;
+        return sh.sections[idx] || null;
+      }
+      const qNorm = normalizeSearchStr(q);
+      let best = sh.sections.find(s => normalizeSearchStr(s.title) === qNorm);
+      if (best) return best;
+      best = sh.sections.find(s => normalizeSearchStr(s.title).includes(qNorm) || qNorm.includes(normalizeSearchStr(s.title)));
+      if (best) return best;
+      let bestDist = 99;
+      sh.sections.forEach(s => {
+        const st = normalizeSearchStr(s.title);
+        const maxD = st.length >= 6 ? 2 : 1;
+        const d = calcEditDistance(qNorm, st, maxD);
+        if (d <= maxD && d < bestDist) { bestDist = d; best = s; }
+      });
+      return best || null;
+    }
+
+    // MESIN PARSER PERINTAH LOKAL LENGKAP (TAHAN TYPO + STRIP PK IF / SK IF + SEMUA AKSI)
+    function runLocalInstructionEngine(rawText, defaultSecTitle) {
+      const wb = getActiveWorkbook();
+      const sh = getActiveSheet();
+      const existingSectionTitles = sh ? sh.sections.map(s => s.title).filter(Boolean) : [];
+      const dbNameWords = getDatabaseNameWordSet();
+
+      const assignments = [];
+      const actions = []; // Aksi non-insert terstruktur: create_section, rename_section, delete_section, clear_section, create_tab, switch_tab, rename_tab, duplicate_tab, delete_tab, rename_doc, set_date, add_col, delete_col, move_row, update_role, remove_row, sort_rows, clean_empty, set_uppercase, export
+      const unmatched = [];
+      const alreadyPlannedIds = new Set();
+      const plannedNewSections = [];
+
+      let currentSection = defaultSecTitle || '';
+
+      // Pecah multi-baris & multi-kalimat (kompatibel penuh iOS Safari tanpa lookbehind)
+      const lines = rawText.split(/\r?\n/);
+      const clauses = [];
+      lines.forEach(line => {
+        const trimmedLine = line.trim();
+        if (!trimmedLine) return;
+        const normalizedLine = trimmedLine.replace(/([^\d])\.\s+(?=[a-zA-Z])/g, '$1; ');
+        const subClauses = normalizedLine
+          .split(/\s*(?:;|\b(?:lalu|terus|trs|kemudian|kmdian|selanjutnya|habis\s+itu|setelah\s+itu)\b|,\s+(?=(?:buat(?:kan)?|bikin(?:kan)?|tambah(?:kan)?|masukkan|masukin|masukkin|msukin|hapus|hpus|keluarkan|pindah(?:kan|in)?|ubah|ganti|pilih|ambil|urut(?:kan|in)?|rapikan|kosongkan|export|salin|sub\s*bab|subbab|sub)\b))\s*/i)
+          .map(s => s.trim())
+          .filter(Boolean);
+        clauses.push(...subClauses);
+      });
+
+      const registerNewSection = (secName) => {
+        const clean = String(secName || '').replace(/^[\s:,\-]+|[\s:,\-]+$/g, '').trim();
+        if (!clean) return '';
+        // Jika Sub sudah ada di tab aktif (termasuk toleransi typo), langsung pakai Sub tersebut
+        const existingSec = sh ? findExistingSectionFuzzy(sh, clean) : null;
+        if (existingSec && existingSec.title) {
+          return formatValueCase(existingSec.title);
+        }
+        const norm = formatValueCase(clean);
+        if (!plannedNewSections.some(s => s.toUpperCase() === norm.toUpperCase())) {
+          plannedNewSections.push(norm);
+        }
+        return norm;
+      };
+
+      clauses.forEach(rawClause => {
+        // Bersihkan penomoran / bullet WA di awal baris (misal "1. ", "2) ", "- ", "• ")
+        let cleanRaw = rawClause.replace(/^(?:[-•*▪️▫️✅➡️]+\s*|\d+[\.\)]\s*)/, '').trim();
+        if (!cleanRaw) return;
+
+        // Perbaiki typo pada kata-kata perintah tanpa merusak nama orang
+        let text = normalizeCommandTypos(cleanRaw, dbNameWords);
+
+        // Hilangkan kata pengisi sopan di awal/akhir ("tolong", "coba", "dong", "ya")
+        text = text.replace(/^(?:tolong|coba|silakan|mohon|bantu|plis|please)\s+/i, '').trim();
+        text = text.replace(/\s+(?:dong|ya|yah|please|plis|pls)$/i, '').trim();
+        if (!text) return;
+
+        // ==================== A. AKSI GLOBAL / UTILITAS ====================
+
+        // A1. Export / Salin langsung
+        if (/^export\s+(?:semua\s+tab|seluruh\s+tab|dokumen|lengkap|all)/i.test(text)) {
+          actions.push({ checked: true, type: 'export_all', label: 'Export semua tab dokumen ke Excel (.xlsx)' });
+          return;
+        }
+        if (/^export\s+(?:ke\s+)?(?:docs?|word)/i.test(text)) {
+          actions.push({ checked: true, type: 'export_docs', label: 'Export tab aktif ke Docs (.doc)' });
+          return;
+        }
+        if (/^export(?:\s+(?:ke\s+)?(?:excel|xlsx|tab(?:\s+ini)?))?$/i.test(text)) {
+          actions.push({ checked: true, type: 'export_excel', label: 'Export tab aktif ke Excel (.xlsx)' });
+          return;
+        }
+        if (/^salin(?:\s+tabel)?/i.test(text)) {
+          actions.push({ checked: true, type: 'copy_table', label: 'Salin tabel ke clipboard (format garis hitam)' });
+          return;
+        }
+
+        // A1b. Undo / Redo langsung via perintah
+        if (/^undo$/i.test(text)) {
+          actions.push({ checked: true, type: 'undo', label: 'Undo perubahan terakhir' });
+          return;
+        }
+        if (/^redo$/i.test(text)) {
+          actions.push({ checked: true, type: 'redo', label: 'Redo perubahan terakhir' });
+          return;
+        }
+
+        // A1c. Hapus nama duplikat / ganda di tab ini atau di Sub tertentu
+        const mDedup = text.match(/^hapus\s+(?:semua\s+)?(?:nama\s+)?duplikat(?:\s+(?:di|pada)\s+(?:sub\s+)?(.+))?$/i);
+        if (mDedup) {
+          const targetSub = mDedup[1] ? mDedup[1].trim() : '';
+          actions.push({ checked: true, type: 'remove_duplicates', sub: targetSub, label: targetSub ? `Hapus nama ganda di Sub "${targetSub.toUpperCase()}"` : 'Hapus semua nama ganda (duplikat) di tab ini' });
+          return;
+        }
+
+        // A1d. Buat dokumen spreadsheet baru
+        const mNewDoc = text.match(/^(?:buat|tambahkan)\s+dokumen\s*(?:baru\s*)?(?:bernama|namanya|berjudul|yaitu|:)?\s*["']?(.+?)["']?$/i);
+        if (mNewDoc) {
+          const docTitle = mNewDoc[1].trim().toUpperCase();
+          actions.push({ checked: true, type: 'create_workbook', title: docTitle, label: `Buat & buka dokumen baru "${docTitle}"` });
+          return;
+        }
+
+        // A1e. Tambah label baru di Database Master
+        const mAddDbLbl = text.match(/^(?:buat|tambahkan|tambah)\s+label\s+(?:database|db|master)\s*(?:baru\s*)?(?:bernama|namanya|yaitu|:)?\s*["']?(.+?)["']?$/i);
+        if (mAddDbLbl) {
+          const lbl = mAddDbLbl[1].trim();
+          actions.push({ checked: true, type: 'add_db_label', labelName: lbl, addToSheet: true, label: `Tambah label database baru "${lbl}" (+ kolom tabel)` });
+          return;
+        }
+
+        // A1f. Ubah nama kolom tabel
+        const mRenCol = text.match(/^ubah\s+(?:nama|judul)\s+kolom\s+["']?(.+?)["']?\s+(?:jadi|ke)\s+["']?(.+?)["']?$/i);
+        if (mRenCol) {
+          actions.push({ checked: true, type: 'rename_column', oldLabel: mRenCol[1].trim(), newLabel: formatValueCase(mRenCol[2].trim()), label: `Ubah nama kolom "${mRenCol[1].trim().toUpperCase()}" → "${mRenCol[2].trim().toUpperCase()}"` });
+          return;
+        }
+
+        // A1g. Tukar / Ganti personel di tabel dengan personel lain dari database
+        const mSwap = text.match(/^tukar\s+(?:nama\s+)?(.+?)\s+(?:dengan|sama|jadi|ke)\s+(?:nama\s+)?(.+?)(?:\s+(?:di|pada)\s+(?:sub\s+)?(.+))?$/i);
+        if (mSwap) {
+          const oldQ = mSwap[1].trim();
+          const newQ = mSwap[2].trim();
+          const optSub = mSwap[3] ? mSwap[3].trim() : null;
+          const foundRows = findMatchingRowsInSheet(sh, oldQ, optSub);
+          const { cleanedQuery: newClean, candidates: newCands } = findPersonCandidatesLocal(newQ);
+          if (foundRows.length > 0 && newCands.length > 0) {
+            const repl = newCands[0];
+            foundRows.forEach(hr => {
+              actions.push({
+                checked: true,
+                type: 'swap_row',
+                secId: hr.secId,
+                rowId: hr.rowId,
+                oldName: hr.personName,
+                newPersonId: repl.id,
+                newPersonName: repl.nama,
+                label: `Tukar ${hr.personName} (${hr.secTitle}) → ${repl.nama}`
+              });
+            });
+          } else {
+            if (foundRows.length === 0) unmatched.push(`Tidak ada di tabel: ${stripCadetPrefix(oldQ)}`);
+            if (newCands.length === 0) unmatched.push(`Pengganti tidak ditemukan: ${newClean}`);
+          }
+          return;
+        }
+
+        // A1h. Bagi rata personel ke beberapa Sub: "bagi rata 10 perempuan ke perangkat, korsik"
+        const mDist = text.match(/^bagi(?:\s+rata)?\s+(.+?)\s+ke\s+(?:sub\s+)?(.+)$/i);
+        if (mDist) {
+          const critPart = mDist[1].trim();
+          const subsPart = mDist[2].split(/\s*(?:,|\s+dan\s+|\s*&\s*)\s*/i).map(s => s.replace(/^(?:sub|pers)\s+/i, '').trim()).filter(Boolean);
+          if (subsPart.length >= 2) {
+            const crit = tryMatchCriteriaQuery(critPart, sh, wb, alreadyPlannedIds);
+            if (crit && crit.picked.length > 0) {
+              const targetSubs = subsPart.map(s => registerNewSection(s));
+              crit.picked.forEach((p, idx) => {
+                alreadyPlannedIds.add(p.id);
+                const destSub = targetSubs[idx % targetSubs.length];
+                assignments.push({
+                  checked: true,
+                  person: p,
+                  candidates: [p],
+                  matchedInput: `Bagi rata (${crit.label})`,
+                  sectionTitle: destSub,
+                  bagian: ''
+                });
+              });
+              return;
+            }
+          }
+        }
+
+        // A1i. Isi / ubah isi kolom apa pun untuk seluruh baris di suatu Sub: "isi kolom bagian di sub korsik jadi pengiring"
+        const mBulkCol = text.match(/^(?:isi|ubah)\s+(?:semua\s+)?(?:kolom\s+)?([a-zA-Z0-9\/ ]{2,24}?)\s+(?:di|pada)\s+(?:sub\s+)?(.+?)\s+(?:jadi|ke|=|:)\s+["']?(.+?)["']?$/i);
+        if (mBulkCol) {
+          const colQ = mBulkCol[1].trim();
+          const subQ = mBulkCol[2].trim();
+          const valQ = formatValueCase(mBulkCol[3].trim());
+          const targetSec = findExistingSectionFuzzy(sh, subQ);
+          const matchedCol = sh.columns.find(c => c.label.toLowerCase() === colQ.toLowerCase() || c.label.toLowerCase().includes(colQ.toLowerCase()));
+          if (targetSec && matchedCol) {
+            actions.push({
+              checked: true,
+              type: 'update_cell_bulk',
+              secId: targetSec.id,
+              colId: matchedCol.id,
+              colLabel: matchedCol.label,
+              value: valQ,
+              label: `Isi kolom "${matchedCol.label}" semua baris di Sub "${targetSec.title || 'Utama'}" → "${valQ}"`
+            });
+            return;
+          }
+        }
+
+        // A2. Rapikan baris kosong
+        if (/^(?:rapikan|hapus)\s+(?:semua\s+)?baris\s+kosong/i.test(text) || /^rapikan(?:\s+kosong)?$/i.test(text)) {
+          actions.push({ checked: true, type: 'clean_empty', label: 'Rapikan semua baris kosong di tab ini' });
+          return;
+        }
+
+        // A3. Aktifkan / Matikan huruf kapital
+        if (/^(?:aktifkan|matikan)\s+(?:huruf\s+)?kapital/i.test(text)) {
+          const turnOn = /^aktifkan/i.test(text);
+          actions.push({ checked: true, type: 'set_uppercase', value: turnOn, label: `${turnOn ? 'Aktifkan' : 'Matikan'} mode huruf KAPITAL` });
+          return;
+        }
+
+        // A4. Urutkan baris (Sort)
+        const mSort = text.match(/^urutkan(?:\s+(?:data|tabel|baris|semua|sub))?(?:\s+(?:berdasarkan|menurut|by|per))?\s*(nama|nim|prodi|pangkat|cohort|l\/p|jk|bagian|a\s*-\s*z|z\s*-\s*a)?(?:\s+(a\s*-\s*z|z\s*-\s*a|asc|desc|naik|turun))?$/i);
+        if (mSort) {
+          const rawField = (mSort[1] || 'nama').toLowerCase().replace(/\s+/g, '');
+          const rawDir = (mSort[2] || '').toLowerCase().replace(/\s+/g, '');
+          let field = rawField === 'a-z' || rawField === 'z-a' ? 'nama' : rawField;
+          let dir = (rawField === 'z-a' || rawDir === 'z-a' || rawDir === 'desc' || rawDir === 'turun') ? 'desc' : 'asc';
+          actions.push({ checked: true, type: 'sort_rows', field, dir, label: `Urutkan tabel berdasarkan ${field.toUpperCase()} (${dir === 'asc' ? 'A–Z' : 'Z–A'})` });
+          return;
+        }
+
+        // A5. Ubah judul dokumen
+        const mDocTitle = text.match(/^ubah\s+(?:judul|nama)\s+dokumen(?:\s+ini)?\s*(?:jadi|ke|:)?\s*["']?(.+?)["']?$/i);
+        if (mDocTitle) {
+          const newName = mDocTitle[1].trim().toUpperCase();
+          actions.push({ checked: true, type: 'rename_doc', value: newName, label: `Ubah judul dokumen menjadi "${newName}"` });
+          return;
+        }
+
+        // A6. Ubah tanggal kegiatan
+        const mDate = text.match(/^(?:ubah|atur)\s+tanggal(?:\s+kegiatan)?(?:\s+tab(?:\s+ini)?)?\s*(?:jadi|ke|:)?\s*(.+)$/i);
+        if (mDate) {
+          const iso = parseIndonesianDate(mDate[1]);
+          if (iso) {
+            actions.push({ checked: true, type: 'set_date', value: iso, label: `Ubah tanggal kegiatan tab ini menjadi ${formatShortDateId(iso)}` });
+          } else {
+            unmatched.push(`Format tanggal tidak dikenali: ${mDate[1]}`);
+          }
+          return;
+        }
+
+        // A7. Tambah / Hapus Kolom
+        const mAddCol = text.match(/^(?:buat|tambahkan|tambah)\s+kolom\s*(?:baru\s*)?(?:bernama|namanya|yaitu|:)?\s*["']?(.+?)["']?$/i);
+        if (mAddCol) {
+          const colLabel = formatValueCase(mAddCol[1].trim());
+          actions.push({ checked: true, type: 'add_col', value: colLabel, label: `Tambah kolom baru "${colLabel}" di tabel` });
+          return;
+        }
+        const mDelCol = text.match(/^hapus\s+kolom\s*["']?(.+?)["']?$/i);
+        if (mDelCol) {
+          const colTarget = mDelCol[1].trim();
+          actions.push({ checked: true, type: 'delete_col', value: colTarget, label: `Hapus kolom "${colTarget.toUpperCase()}" dari tabel` });
+          return;
+        }
+
+        // ==================== B. KELOLA TAB ====================
+
+        // B1. Duplikat tab
+        if (/^duplikat\s+tab(?:\s+ini)?$/i.test(text)) {
+          actions.push({ checked: true, type: 'duplicate_tab', label: `Duplikat tab "${sh.tabName}"` });
+          return;
+        }
+
+        // B2. Ubah nama tab
+        const mRenTab = text.match(/^ubah\s+(?:nama|judul)\s+tab(?:\s+ini)?\s*(?:jadi|ke|:)?\s*["']?(.+?)["']?$/i);
+        if (mRenTab) {
+          const newTab = mRenTab[1].trim().toUpperCase();
+          actions.push({ checked: true, type: 'rename_tab', value: newTab, label: `Ubah nama tab "${sh.tabName}" menjadi "${newTab}"` });
+          return;
+        }
+
+        // B3. Hapus tab
+        const mDelTab = text.match(/^hapus\s+tab\s*(?:bernama|yaitu)?\s*["']?(.+?)["']?$/i);
+        if (mDelTab) {
+          const tName = mDelTab[1].trim().toUpperCase();
+          actions.push({ checked: true, type: 'delete_tab', value: tName, label: `Hapus tab "${tName}"` });
+          return;
+        }
+
+        // B4. Buka / Pindah tab
+        const mOpenTab = text.match(/^(?:buka|pindahkan)\s+(?:ke\s+)?tab\s*["']?(.+?)["']?$/i);
+        if (mOpenTab) {
+          const tName = mOpenTab[1].trim().toUpperCase();
+          actions.push({ checked: true, type: 'switch_tab', value: tName, label: `Buka / pindah ke tab "${tName}"` });
+          return;
+        }
+
+        // B5. Buat tab baru
+        const mCreateTab = text.match(/^(?:buat|tambahkan|tambah)\s+tab\s*(?:baru\s*)?(?:yang\s+)?(?:bernama|namanya|yaitu|adalah|:)?\s*["']?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]*?)["']?\s*$/i);
+        if (mCreateTab) {
+          const tabTitle = mCreateTab[1].trim().toUpperCase();
+          actions.push({ checked: true, type: 'create_tab', value: tabTitle, label: `Buat tab baru "${tabTitle}"` });
+          return;
+        }
+
+        // ==================== C. KELOLA SUB (SECTION) ====================
+
+        // C1. Ubah nama Sub
+        const mRenSec = text.match(/^ubah\s+(?:nama|judul)\s+(?:pers\s+)?sub\s+["']?(.+?)["']?\s+(?:jadi|ke)\s+["']?(.+?)["']?$/i);
+        if (mRenSec) {
+          const oldSec = findExistingSectionFuzzy(sh, mRenSec[1]);
+          const newTitle = formatValueCase(mRenSec[2].trim());
+          if (oldSec) {
+            actions.push({ checked: true, type: 'rename_section', secId: oldSec.id, oldTitle: oldSec.title, value: newTitle, label: `Ubah nama Sub "${oldSec.title || 'Utama'}" menjadi "${newTitle}"` });
+          } else {
+            unmatched.push(`Sub tidak ditemukan: ${mRenSec[1]}`);
+          }
+          return;
+        }
+
+        // C2. Hapus Sub
+        const mDelSec = text.match(/^hapus\s+(?:pers\s+)?sub\s*(?:bernama|yaitu)?\s*["']?(.+?)["']?$/i);
+        if (mDelSec) {
+          const targetSec = findExistingSectionFuzzy(sh, mDelSec[1]);
+          if (targetSec) {
+            actions.push({ checked: true, type: 'delete_section', secId: targetSec.id, value: targetSec.title, label: `Hapus Sub "${targetSec.title || 'Utama'}"` });
+          } else {
+            unmatched.push(`Sub tidak ditemukan: ${mDelSec[1]}`);
+          }
+          return;
+        }
+
+        // C3. Kosongkan Sub
+        const mClearSec = text.match(/^kosongkan\s+(?:isi\s+)?(?:pers\s+)?sub\s*(?:bernama|yaitu)?\s*["']?(.+?)["']?$/i);
+        if (mClearSec) {
+          const targetSec = findExistingSectionFuzzy(sh, mClearSec[1]);
+          if (targetSec) {
+            actions.push({ checked: true, type: 'clear_section', secId: targetSec.id, value: targetSec.title, label: `Kosongkan semua baris di Sub "${targetSec.title || 'Utama'}"` });
+          } else {
+            unmatched.push(`Sub tidak ditemukan: ${mClearSec[1]}`);
+          }
+          return;
+        }
+
+        // ==================== D. PINDAHKAN & UBAH BAGIAN PERSONEL ====================
+
+        // D1. Pindahkan personel antar Sub: "pindahkan [nama] (dari [subA]) ke (pers sub baru yaitu) [subB] (sebagai [role])"
+        if (/^pindahkan\b/i.test(text)) {
+          let rest = text.replace(/^pindahkan\s+/i, '').trim();
+          let moveBagian = '';
+          const mRole = rest.match(/\b(?:sebagai|jadi|posisi|tugas(?:nya)?|bagian(?:nya)?)\s+["']?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]*?)["']?\s*$/i);
+          if (mRole) {
+            moveBagian = formatValueCase(mRole[1].trim());
+            rest = rest.slice(0, mRole.index).trim();
+          }
+
+          let destSecName = '';
+          const mTo = rest.match(/\bke\s+(?:dalam\s+)?(?:pers\s+)?(?:sub\s*)?(?:baru\s*)?(?:yang\s+)?(?:bernama|namanya|yaitu|adalah|:)?\s*["']?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]*?)["']?\s*$/i);
+          if (mTo) {
+            destSecName = registerNewSection(mTo[1]);
+            rest = rest.slice(0, mTo.index).trim();
+          }
+
+          let fromSecName = null;
+          const mFrom = rest.match(/\bdari\s+(?:pers\s+)?(?:sub\s*)?["']?(.+?)["']?\s*$/i);
+          if (mFrom) {
+            fromSecName = mFrom[1].trim();
+            rest = rest.slice(0, mFrom.index).trim();
+          }
+
+          rest = rest.replace(/^(?:nama|personel|personil|pers|kadet|si)\s+/i, '').trim();
+          if (rest && destSecName) {
+            const names = rest.split(/\s*(?:,|\+|\s+&\s+|\s+dan\s+)\s*/i).map(s => s.trim()).filter(Boolean);
+            names.forEach(nm => {
+              const foundRows = findMatchingRowsInSheet(sh, nm, fromSecName);
+              if (foundRows.length > 0) {
+                foundRows.forEach(hr => {
+                  actions.push({
+                    checked: true,
+                    type: 'move_row',
+                    fromSecId: hr.secId,
+                    rowId: hr.rowId,
+                    personName: hr.personName,
+                    targetSection: destSecName,
+                    bagian: moveBagian,
+                    label: `Pindahkan ${hr.personName} dari "${hr.secTitle}" → "${destSecName}"${moveBagian ? ` (${moveBagian})` : ''}`
+                  });
+                });
+              } else {
+                // Jika belum ada di tabel, otomatis cari di database lalu masukkan ke Sub tujuan!
+                const { cleanedQuery, candidates } = findPersonCandidatesLocal(nm);
+                if (candidates.length > 0) {
+                  const best = candidates[0];
+                  alreadyPlannedIds.add(best.id);
+                  assignments.push({
+                    checked: true,
+                    person: best,
+                    candidates,
+                    matchedInput: cleanedQuery,
+                    sectionTitle: destSecName,
+                    bagian: moveBagian
+                  });
+                } else {
+                  unmatched.push(`Pindah: ${cleanedQuery}`);
+                }
+              }
+            });
+            return;
+          }
+        }
+
+        // D2. Ubah bagian / tugas personel yang sudah ada di tabel: "ubah bagian [nama] jadi [bagian]"
+        const mEditRole = text.match(/^ubah\s+(?:bagian|tugas|posisi|peran|ket(?:erangan)?)\s+(?:nama\s+)?(.+?)\s+(?:jadi|ke|sebagai|:)\s+["']?(.+?)["']?$/i);
+        if (mEditRole) {
+          const targetName = mEditRole[1].trim();
+          const newRole = formatValueCase(mEditRole[2].trim());
+          const foundRows = findMatchingRowsInSheet(sh, targetName, null);
+          if (foundRows.length > 0) {
+            foundRows.forEach(hr => {
+              actions.push({
+                checked: true,
+                type: 'update_role',
+                secId: hr.secId,
+                rowId: hr.rowId,
+                personName: hr.personName,
+                bagian: newRole,
+                label: `Ubah bagian ${hr.personName} (${hr.secTitle}) → "${newRole}"`
+              });
+            });
+          } else {
+            unmatched.push(`Tidak ada di tabel: ${stripCadetPrefix(targetName)}`);
+          }
+          return;
+        }
+
+        // ==================== E. SUB HEADER & INSERT / DELETE PERSONEL ====================
+
+        // E1. Header-only line: "PERANGKAT:" atau "SUB BARU KORSIK:"
+        const mHdr = text.match(/^(?:(?:pers\s+)?(?:sub|bab|bagian)\s*(?:baru\s*)?(?:yang\s+)?(?:yaitu|bernama|namanya|:)?\s*)?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]{1,40})\s*:\s*$/i);
+        if (mHdr && !/^(?:masukkan|tambahkan|tambah|isi|pilih|ambil|hapus|buat|pindahkan|ubah)\b/i.test(mHdr[1])) {
+          currentSection = registerNewSection(mHdr[1]);
+          return;
+        }
+
+        // E1b. Konteks / judul daftar alami: "list kadet ikut karate", "daftar pers upacara", "tim korsik", "kadet ikut silat: nama1, nama2"
+        const mNaturalList = text.match(
+          /^(?:ini\s+|berikut\s+)?(?:(?:list|daftar|rekap|data|anggota|peserta|tim|team|regu|pasukan|kelompok|kategori)(?:\s+(?:nama|kadet|pers|personel|personil|mahasiswa|mhs|atlet|anggota|peserta))*(?:\s+(?:yang|yg))?(?:\s+(?:ikut|mengikuti|terdaftar|masuk|bertugas|tugas|kegiatan|lomba|acara|cabang|ukm|divisi|bagian|untuk|utk|di|pada))?|(?:kadet|pers|personel|personil|mahasiswa|nama)(?:\s+(?:yang|yg))?\s+(?:ikut|mengikuti|bertugas|tugas|kegiatan|lomba|cabang|ukm|untuk|utk))\s+([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]{1,45}?)(?:\s*:\s*(.*))?$/i
+        );
+        if (mNaturalList) {
+          const topic = mNaturalList[1]
+            .replace(/^(?:kegiatan|lomba|acara|cabang|ukm|ekskul|divisi|bagian|sub|pers)\s+/i, '')
+            .trim();
+          const restAfterColon = (mNaturalList[2] || '').trim();
+          if (topic && !/^(?:masukkan|tambahkan|hapus|buat|pindahkan|ubah|pilih|ambil|cari|urutkan|export)\b/i.test(topic)) {
+            currentSection = registerNewSection(topic);
+            if (!restAfterColon) return; // Baris judul list saja -> semua nama di baris bawah masuk ke Sub ini
+            text = restAfterColon;
+          }
+        }
+
+        let targetSection = '';
+        let clauseBagian = '';
+
+        // E2. Buat Sub baru di awal kalimat: "buat (pers) sub baru (yaitu/bernama) KORSIK [isi/masukkan ...]"
+        const mCreate = text.match(
+          /^(?:buat|tambahkan|tambah)\s+(?:pers\s+)?(?:sub|bab|kategori|kelompok)\s*(?:baru\s*)?(?:yang\s+)?(?:bernama|namanya|yaitu|adalah|berjudul|judulnya|:)?\s*["']?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]*?)["']?(?:\s*(?:,|dengan|:|\b(?:isi(?:nya|kan)?|masukkan|tambahkan|untuk)\b)\s*(.*))?$/i
+        );
+        if (mCreate) {
+          targetSection = registerNewSection(mCreate[1]);
+          currentSection = targetSection;
+          const rest = (mCreate[2] || '').trim();
+          if (!rest) return;
+          text = rest;
+        }
+
+        // E3. Format inline "sub KORSIK: pk if maharani, sk if budi"
+        if (!targetSection) {
+          const mInline = text.match(/^(?:pers\s+)?(?:sub|bab)\s*(?:baru\s*)?(?:yang\s+)?(?:bernama|namanya|yaitu|:)?\s*([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]*?)\s*:\s*(.+)$/i);
+          if (mInline) {
+            targetSection = registerNewSection(mInline[1]);
+            currentSection = targetSection;
+            text = mInline[2].trim();
+          }
+        }
+
+        // E4. Tujuan Sub di tengah/akhir kalimat: "ke (dalam) (pers) sub (baru) (yaitu/bernama) KORSIK"
+        if (!targetSection) {
+          const mDest = text.match(
+            /\b(?:ke|di|pada)\s+(?:dalam\s+)?(?:pers\s+)?(?:sub|bab|kategori|kelompok)\s*(?:baru\s*)?(?:yang\s+)?(?:bernama|namanya|yaitu|adalah|berjudul|judulnya|:)?\s*["']?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]*?)["']?(?=\s*(?:$|,|\.|;|\b(?:sebagai|jadi|dengan|tugas|bagian|posisi|isi|isinya)\b))/i
+          );
+          if (mDest) {
+            targetSection = registerNewSection(mDest[1]);
+            currentSection = targetSection;
+            text = (text.slice(0, mDest.index) + ' ' + text.slice(mDest.index + mDest[0].length)).trim();
+          }
+        }
+
+        // E5. Fallback tujuan: "ke pers KORSIK" atau "ke KARATE" (meski tanpa kata "sub"/"baru")
+        if (!targetSection) {
+          const mKeAny = text.match(
+            /\bke\s+(?:pers\s+)?(?:baru\s+)?(?:yaitu|bernama|namanya)?\s*["']?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]{1,40}?)["']?(?=\s*(?:$|,|\.|;|\b(?:sebagai|jadi|dengan|tugas|bagian|posisi)\b))/i
+          );
+          if (mKeAny) {
+            const destCand = mKeAny[1].trim();
+            if (destCand && !/^(?:tabel|sheet|tab|excel|docs?|word|bawah|atas|dalam|sini)$/i.test(destCand)) {
+              targetSection = registerNewSection(destCand);
+              currentSection = targetSection;
+              text = (text.slice(0, mKeAny.index) + ' ' + text.slice(mKeAny.index + mKeAny[0].length)).trim();
+            }
+          }
+        }
+
+        // E6. Perintah Hapus personel: "hapus [pk if maharani] (dari [sub])"
+        if (/^(?:hapus|buang|keluarkan)\b/i.test(text)) {
+          let remStr = text.replace(/^(?:hapus|buang|keluarkan)\s+/i, '').trim();
+          let remSec = targetSection || null;
+          const mDari = remStr.match(/\bdari\s+(?:pers\s+)?(?:sub|bab|bagian)?\s*(.+)$/i);
+          if (mDari) {
+            const sCand = mDari[1].trim().toUpperCase();
+            if (!['TABEL', 'TAB', 'SHEET', 'DAFTAR', 'SINI'].includes(sCand)) remSec = sCand;
+            remStr = remStr.slice(0, mDari.index).trim();
+          }
+          remStr = remStr.replace(/^(?:nama|personel|personil|pers|kadet|si)\s+/i, '').trim();
+          const remNames = remStr.split(/\s*(?:,|\+|\s+&\s+|\s+dan\s+)\s*/i).map(s => s.trim()).filter(Boolean);
+          remNames.forEach(rn => {
+            const hits = findMatchingRowsInSheet(sh, rn, remSec);
+            if (hits.length > 0) {
+              hits.forEach(h => {
+                if (!actions.some(x => x.type === 'remove_row' && x.rowId === h.rowId)) {
+                  actions.push({
+                    checked: true,
+                    type: 'remove_row',
+                    secId: h.secId,
+                    rowId: h.rowId,
+                    personName: h.personName,
+                    label: `Hapus ${h.personName} dari Sub "${h.secTitle}"`
+                  });
+                }
+              });
+            } else {
+              unmatched.push(`Hapus: ${stripCadetPrefix(rn)}`);
+            }
+          });
+          return;
+        }
+
+        // E7. Ekstrak peran/bagian di akhir kalimat ("sebagai MC", "jadi Ajudan", "posisi Baki")
+        const mClauseRole = text.match(/\b(?:sebagai|jadi|posisi|tugas(?:nya)?|bagian(?:nya)?)\s+["']?([a-zA-Z0-9][a-zA-Z0-9\s\/&\-]*?)["']?\s*$/i);
+        if (mClauseRole) {
+          clauseBagian = formatValueCase(mClauseRole[1].trim());
+          text = text.slice(0, mClauseRole.index).trim();
+        }
+
+        // E8. Bersihkan kata kerja perintah & kata pengisi di awal kalimat
+        text = text.replace(/^(?:masukkan|tambahkan|tambah|isi|isikan|input|taruh|simpan|pilih|ambil|cari|daftarkan|catat)\s+/i, '').trim();
+        text = text.replace(/^(?:daftar\s+|atas\s+nama\s+|a\.n\.?\s+|nama\s+|personel\s+|personil\s+|pers\s+|si\s+)+/i, '').trim();
+
+        const effectiveSection = formatValueCase(targetSection || currentSection || defaultSecTitle || '');
+        if (!text) return;
+
+        // E9. Cek apakah ini perintah pemilihan otomatis berbasis kriteria (misal "5 perempuan prodi kedokteran cohort 4")
+        const criteriaRes = tryMatchCriteriaQuery(text, sh, wb, alreadyPlannedIds);
+        if (criteriaRes) {
+          if (criteriaRes.picked.length === 0) {
+            unmatched.push(text);
+          } else {
+            criteriaRes.picked.forEach(p => {
+              alreadyPlannedIds.add(p.id);
+              assignments.push({
+                checked: true,
+                person: p,
+                candidates: [p],
+                matchedInput: criteriaRes.label,
+                sectionTitle: effectiveSection,
+                bagian: clauseBagian
+              });
+            });
+          }
+          return;
+        }
+
+        // E10. Pecah beberapa nama yang digabung koma / "dan" / "&" / "+"
+        const nameChunks = text
+          .split(/\s*(?:,|\+|\s+&\s+|\s+dan\s+|\s+serta\s+|\s+sama\s+)\s*/i)
+          .map(s => s.replace(/^(?:[-•*▪️▫️✅➡️]+\s*|\d+[\.\)]\s*)/, '').replace(/^(?:nama|si|pers)\s+/i, '').trim())
+          .filter(Boolean);
+
+        nameChunks.forEach(chunk => {
+          let itemBagian = clauseBagian;
+          let rawNamePart = chunk;
+
+          // Cek peran dalam kurung hanya jika isi kurung BUKAN pangkat/prodi/cohort (misal "(MC)" -> role, "(sersan kadet informatika)" -> metadata yang diabaikan)
+          const mParen = rawNamePart.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+          if (mParen) {
+            const innerLow = normalizeSearchStr(mParen[2]);
+            const innerWords = innerLow.split(' ').filter(Boolean);
+            const isMetaParen = innerWords.length > 0 && innerWords.every(w =>
+              CADET_RANK_CODES.has(w) ||
+              CADET_PRODI_CODES.has(w) ||
+              /^(?:co|cohort|angkatan|c\d+|\d+|satu|dua|1|2|l|p|unhan|ri|militer)$/.test(w) ||
+              CADET_FUZZY_RANK_WORDS.some(rw => calcEditDistance(w, rw, 1) <= 1) ||
+              CADET_FUZZY_PRODI_WORDS.some(pw => calcEditDistance(w, pw, 1) <= 1)
+            );
+            if (!isMetaParen) {
+              rawNamePart = mParen[1].trim();
+              itemBagian = formatValueCase(mParen[2].trim());
+            }
+          }
+
+          // Cek peran inline: "jadi/sebagai" selalu dianggap bagian; tanda "-" hanya dianggap bagian jika sisi kiri memang nama personel
+          const mRoleWord = rawNamePart.match(/^(.+?)\s+(?:jadi|sebagai)\s+(.+)$/i);
+          if (mRoleWord) {
+            rawNamePart = mRoleWord[1].trim();
+            itemBagian = formatValueCase(mRoleWord[2].trim());
+          } else if (/\s+-\s+/.test(rawNamePart)) {
+            const dashParts = rawNamePart.split(/\s+-\s+/);
+            if (dashParts.length === 2) {
+              const leftTest = findPersonCandidatesLocal(dashParts[0]);
+              if (leftTest.candidates.length > 0) {
+                rawNamePart = dashParts[0].trim();
+                const rightLow = normalizeSearchStr(dashParts[1]);
+                if (!/^(?:hadir|siap|ok|oke|acc|fix|lunas|co\s*\d+|cohort\s*\d+)$/.test(rightLow)) {
+                  itemBagian = formatValueCase(dashParts[1].trim());
+                }
+              }
+            }
+          }
+
+          const { cleanedQuery, candidates } = findPersonCandidatesLocal(rawNamePart);
+          if (!cleanedQuery) return;
+
+          if (candidates.length > 0) {
+            const best = candidates.find(c => !alreadyPlannedIds.has(c.id)) || candidates[0];
+            alreadyPlannedIds.add(best.id);
+            assignments.push({
+              checked: true,
+              person: best,
+              candidates,
+              matchedInput: cleanedQuery,
+              sectionTitle: effectiveSection,
+              bagian: itemBagian
+            });
+          } else {
+            unmatched.push(cleanedQuery);
+          }
+        });
+      });
+
+      // Tambahkan aksi buat Sub baru kosongan bila belum punya assignment maupun move_row
+      plannedNewSections.forEach(secName => {
+        const hasTarget = assignments.some(a => a.sectionTitle.toUpperCase() === secName.toUpperCase()) ||
+          actions.some(ac => ac.type === 'move_row' && ac.targetSection.toUpperCase() === secName.toUpperCase());
+        if (!hasTarget) {
+          actions.push({ checked: true, type: 'create_section', value: secName, label: `Buat Sub baru "${secName}"` });
+        }
+      });
+
+      const summaryParts = [];
+      if (assignments.length > 0) summaryParts.push(`${assignments.length} personel siap dimasukkan`);
+      if (actions.length > 0) summaryParts.push(`${actions.length} aksi perintah tabel`);
+
+      return {
+        summary: summaryParts.length > 0
+          ? `Perintah dipahami: ${summaryParts.join(' & ')}.`
+          : 'Tidak ada perintah atau nama personel yang cocok.',
+        assignments,
+        actions,
+        unmatched
+      };
+    }
+
+    function isAiProxyEnabled() {
+      return Boolean(OWNER_CONFIG.aiProxyUrl && OWNER_CONFIG.aiProxyUrl.trim().startsWith('http'));
+    }
+
+    // Bangun konteks ringkas untuk Cloud AI Proxy (aman & cepat walau database ratusan/ribuan kadet)
+    function buildCompactAiContext(instruction) {
+      const wb = getActiveWorkbook();
+      const sh = getActiveSheet();
+      const activeSec = getActiveSection();
+
+      const uniqueProdis = [...new Set(appData.database.map(p => String(p.prodi || '').trim()).filter(Boolean))].sort();
+      const uniqueCohorts = [...new Set(appData.database.map(p => String(p.cohort || '').trim()).filter(Boolean))].sort();
+
+      // Kirim daftar kandidat paling relevan jika database besar (>220 orang), atau seluruh DB jika ringkas
+      let dbSample = [];
+      if (appData.database.length <= 220) {
+        dbSample = appData.database.map(p => ({
+          id: p.id, nama: p.nama, nim: p.nim || '', prodi: p.prodi || '', cohort: p.cohort || '', jk: normalizeGender(p.jk), tugas: getPersonAssignmentCount(p.id)
+        }));
+      } else {
+        const pickedMap = new Map();
+        const words = normalizeSearchStr(instruction).split(' ').filter(w => w.length >= 3);
+        words.forEach(w => {
+          const { candidates } = findPersonCandidatesLocal(w);
+          candidates.slice(0, 6).forEach(p => { if (!pickedMap.has(p.id)) pickedMap.set(p.id, p); });
+        });
+        dbSample = Array.from(pickedMap.values()).slice(0, 120).map(p => ({
+          id: p.id, nama: p.nama, nim: p.nim || '', prodi: p.prodi || '', cohort: p.cohort || '', jk: normalizeGender(p.jk), tugas: getPersonAssignmentCount(p.id)
+        }));
+      }
+
+      const namaCol = sh.columns.find(c => c.dbKey === 'nama') || sh.columns[0];
+      const bagianCol = sh.columns.find(c => c.label.toUpperCase().includes('BAGIAN') || c.label.toUpperCase().includes('TUGAS') || c.label.toUpperCase().includes('KET'));
+
+      return {
+        today: new Date().toISOString().slice(0, 10),
+        workbookName: wb?.name || '',
+        tabs: (wb?.sheets || []).map(s => s.tabName),
+        activeTab: sh?.tabName || '',
+        eventDate: sh?.eventDate || wb?.eventDate || '',
+        defaultSection: activeSec?.title || '',
+        columns: (sh?.columns || []).map(c => ({ label: c.label, dbKey: c.dbKey || '' })),
+        sections: (sh?.sections || []).map(sec => ({
+          title: sec.title || 'UTAMA',
+          rows: sec.rows.filter(isRowHasContent).slice(0, 50).map(r => ({
+            nama: namaCol ? (r.cells[namaCol.id] || '') : '',
+            bagian: bagianCol ? (r.cells[bagianCol.id] || '') : ''
+          }))
+        })),
+        databaseStats: { total: appData.database.length, prodis: uniqueProdis, cohorts: uniqueCohorts },
+        databaseSample: dbSample
+      };
+    }
+
+    async function callRiduAiProxy(instruction) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 18000);
+      try {
+        const res = await fetch(OWNER_CONFIG.aiProxyUrl.trim(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ instruction, context: buildCompactAiContext(instruction) }),
+          signal: controller.signal
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data || !data.plan || !Array.isArray(data.plan.steps)) {
+          throw new Error(data?.error || 'Format respons proxy tidak valid');
+        }
+        return data;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    // Kompilasi JSON steps dari Cloud AI Proxy menjadi Plan tervalidasi (memakai resolusi nama/fairness/konflik lokal)
+    function compileAiStepsToPlan(proxyResp, defaultSecTitle) {
+      const wb = getActiveWorkbook();
+      const sh = getActiveSheet();
+      const aiPlan = proxyResp.plan || {};
+      const steps = Array.isArray(aiPlan.steps) ? aiPlan.steps : [];
+
+      const assignments = [];
+      const actions = [];
+      const unmatched = Array.isArray(aiPlan.unmatched) ? [...aiPlan.unmatched] : [];
+      const alreadyPlannedIds = new Set();
+
+      const resolveSubName = (rawSub) => {
+        const clean = String(rawSub || '').trim();
+        if (!clean) return formatValueCase(defaultSecTitle || '');
+        const existing = findExistingSectionFuzzy(sh, clean);
+        return formatValueCase(existing && existing.title ? existing.title : clean);
+      };
+
+      const findColumnFuzzy = (colName) => {
+        const q = normalizeSearchStr(colName);
+        if (!q) return null;
+        return sh.columns.find(c => normalizeSearchStr(c.label) === q || c.dbKey === q) ||
+               sh.columns.find(c => normalizeSearchStr(c.label).includes(q));
+      };
+
+      steps.forEach(st => {
+        if (!st || !st.tool) return;
+        const tool = String(st.tool).trim().toLowerCase();
+
+        if (tool === 'insert_people') {
+          const targetSub = resolveSubName(st.sub);
+          const items = Array.isArray(st.items) ? st.items : [];
+          items.forEach(it => {
+            let person = it.personId ? appData.database.find(p => p.id === it.personId) : null;
+            let candidates = person ? [person] : [];
+            let matchedInput = String(it.query || '').trim();
+            if (!person && matchedInput) {
+              const res = findPersonCandidatesLocal(matchedInput);
+              matchedInput = res.cleanedQuery;
+              candidates = res.candidates;
+              person = candidates.find(c => !alreadyPlannedIds.has(c.id)) || candidates[0] || null;
+            }
+            if (person) {
+              alreadyPlannedIds.add(person.id);
+              assignments.push({
+                checked: true,
+                person,
+                candidates: candidates.length ? candidates : [person],
+                matchedInput: matchedInput || person.nama,
+                sectionTitle: targetSub,
+                bagian: formatValueCase(it.bagian || ''),
+                extraCells: (it.cells && typeof it.cells === 'object') ? it.cells : null
+              });
+            } else if (matchedInput) {
+              unmatched.push(matchedInput);
+            }
+          });
+        } else if (tool === 'insert_by_criteria') {
+          const targetSub = resolveSubName(st.sub);
+          const { picked, label } = selectPeopleByCriteria(st, sh, wb, alreadyPlannedIds);
+          if (picked.length === 0) {
+            unmatched.push(`Kriteria kosong (${label})`);
+          } else {
+            picked.forEach(p => {
+              alreadyPlannedIds.add(p.id);
+              assignments.push({
+                checked: true,
+                person: p,
+                candidates: [p],
+                matchedInput: label,
+                sectionTitle: targetSub,
+                bagian: formatValueCase(st.bagian || '')
+              });
+            });
+          }
+        } else if (tool === 'distribute_evenly') {
+          const subs = (Array.isArray(st.subs) ? st.subs : []).map(resolveSubName).filter(Boolean);
+          if (subs.length === 0) return;
+          if (st.fromExistingSub) {
+            const srcSec = findExistingSectionFuzzy(sh, st.fromExistingSub);
+            if (srcSec) {
+              const filled = srcSec.rows.filter(isRowHasContent);
+              const namaCol = sh.columns.find(c => c.dbKey === 'nama') || sh.columns[0];
+              filled.forEach((r, idx) => {
+                const dest = subs[idx % subs.length];
+                if (dest.toUpperCase() === (srcSec.title || '').toUpperCase()) return;
+                actions.push({
+                  checked: true,
+                  type: 'move_row',
+                  fromSecId: srcSec.id,
+                  rowId: r.id,
+                  personName: namaCol ? (r.cells[namaCol.id] || 'Personel') : 'Personel',
+                  targetSection: dest,
+                  bagian: '',
+                  label: `Bagi rata: pindahkan ${namaCol ? (r.cells[namaCol.id] || 'Personel') : 'Personel'} → "${dest}"`
+                });
+              });
+            }
+          } else {
+            const { picked, label } = selectPeopleByCriteria(st, sh, wb, alreadyPlannedIds);
+            picked.forEach((p, idx) => {
+              alreadyPlannedIds.add(p.id);
+              assignments.push({
+                checked: true,
+                person: p,
+                candidates: [p],
+                matchedInput: `Bagi rata (${label})`,
+                sectionTitle: subs[idx % subs.length],
+                bagian: formatValueCase(st.bagian || '')
+              });
+            });
+          }
+        } else if (tool === 'move_people') {
+          const destSub = resolveSubName(st.toSub || st.sub);
+          const names = Array.isArray(st.names) ? st.names : (st.name ? [st.name] : []);
+          names.forEach(nm => {
+            const foundRows = findMatchingRowsInSheet(sh, nm, st.fromSub || null);
+            if (foundRows.length > 0) {
+              foundRows.forEach(hr => {
+                actions.push({
+                  checked: true,
+                  type: 'move_row',
+                  fromSecId: hr.secId,
+                  rowId: hr.rowId,
+                  personName: hr.personName,
+                  targetSection: destSub,
+                  bagian: formatValueCase(st.bagian || ''),
+                  label: `Pindahkan ${hr.personName} dari "${hr.secTitle}" → "${destSub}"${st.bagian ? ` (${formatValueCase(st.bagian)})` : ''}`
+                });
+              });
+            } else {
+              const { cleanedQuery, candidates } = findPersonCandidatesLocal(nm);
+              if (candidates.length > 0) {
+                alreadyPlannedIds.add(candidates[0].id);
+                assignments.push({
+                  checked: true,
+                  person: candidates[0],
+                  candidates,
+                  matchedInput: cleanedQuery,
+                  sectionTitle: destSub,
+                  bagian: formatValueCase(st.bagian || '')
+                });
+              } else {
+                unmatched.push(`Pindah: ${cleanedQuery}`);
+              }
+            }
+          });
+        } else if (tool === 'swap_people') {
+          const foundRows = findMatchingRowsInSheet(sh, st.oldName || '', st.sub || null);
+          const { cleanedQuery: newClean, candidates: newCands } = findPersonCandidatesLocal(st.newName || '');
+          if (foundRows.length > 0 && newCands.length > 0) {
+            const repl = newCands[0];
+            foundRows.forEach(hr => {
+              actions.push({
+                checked: true,
+                type: 'swap_row',
+                secId: hr.secId,
+                rowId: hr.rowId,
+                oldName: hr.personName,
+                newPersonId: repl.id,
+                newPersonName: repl.nama,
+                label: `Tukar ${hr.personName} (${hr.secTitle}) → ${repl.nama}`
+              });
+            });
+          } else {
+            if (foundRows.length === 0) unmatched.push(`Tidak ada di tabel: ${stripCadetPrefix(st.oldName || '')}`);
+            if (newCands.length === 0) unmatched.push(`Pengganti tidak ditemukan: ${newClean}`);
+          }
+        } else if (tool === 'remove_people') {
+          const names = Array.isArray(st.names) ? st.names : (st.name ? [st.name] : []);
+          names.forEach(nm => {
+            const hits = findMatchingRowsInSheet(sh, nm, st.sub || null);
+            if (hits.length > 0) {
+              hits.forEach(h => {
+                actions.push({
+                  checked: true,
+                  type: 'remove_row',
+                  secId: h.secId,
+                  rowId: h.rowId,
+                  personName: h.personName,
+                  label: `Hapus ${h.personName} dari Sub "${h.secTitle}"`
+                });
+              });
+            } else {
+              unmatched.push(`Hapus: ${stripCadetPrefix(nm)}`);
+            }
+          });
+        } else if (tool === 'update_cell') {
+          const col = findColumnFuzzy(st.column || 'BAGIAN') || sh.columns.find(c => c.label.toUpperCase().includes('BAGIAN'));
+          const val = formatValueCase(st.value ?? '');
+          if (!col) {
+            unmatched.push(`Kolom tidak ditemukan: ${st.column}`);
+          } else if (st.allInSub) {
+            const targetSec = findExistingSectionFuzzy(sh, st.sub || defaultSecTitle);
+            if (targetSec) {
+              actions.push({
+                checked: true,
+                type: 'update_cell_bulk',
+                secId: targetSec.id,
+                colId: col.id,
+                colLabel: col.label,
+                value: val,
+                label: `Isi kolom "${col.label}" semua baris di Sub "${targetSec.title || 'Utama'}" → "${val}"`
+              });
+            }
+          } else {
+            const names = Array.isArray(st.names) ? st.names : (st.name ? [st.name] : []);
+            names.forEach(nm => {
+              const hits = findMatchingRowsInSheet(sh, nm, st.sub || null);
+              if (hits.length > 0) {
+                hits.forEach(hr => {
+                  actions.push({
+                    checked: true,
+                    type: 'update_cell',
+                    secId: hr.secId,
+                    rowId: hr.rowId,
+                    colId: col.id,
+                    colLabel: col.label,
+                    value: val,
+                    label: `Ubah ${col.label} ${hr.personName} (${hr.secTitle}) → "${val}"`
+                  });
+                });
+              } else {
+                unmatched.push(`Tidak ada di tabel: ${stripCadetPrefix(nm)}`);
+              }
+            });
+          }
+        } else if (tool === 'create_sub' && st.title) {
+          const t = formatValueCase(st.title.trim());
+          actions.push({ checked: true, type: 'create_section', value: t, label: `Buat Sub baru "${t}"` });
+        } else if (tool === 'rename_sub' && st.oldTitle && st.newTitle) {
+          const sec = findExistingSectionFuzzy(sh, st.oldTitle);
+          const nt = formatValueCase(st.newTitle.trim());
+          if (sec) actions.push({ checked: true, type: 'rename_section', secId: sec.id, value: nt, label: `Ubah nama Sub "${sec.title || 'Utama'}" → "${nt}"` });
+          else unmatched.push(`Sub tidak ditemukan: ${st.oldTitle}`);
+        } else if (tool === 'delete_sub' && st.title) {
+          const sec = findExistingSectionFuzzy(sh, st.title);
+          if (sec) actions.push({ checked: true, type: 'delete_section', secId: sec.id, value: sec.title, label: `Hapus Sub "${sec.title || 'Utama'}"` });
+          else unmatched.push(`Sub tidak ditemukan: ${st.title}`);
+        } else if (tool === 'clear_sub' && st.title) {
+          const sec = findExistingSectionFuzzy(sh, st.title);
+          if (sec) actions.push({ checked: true, type: 'clear_section', secId: sec.id, value: sec.title, label: `Kosongkan semua baris di Sub "${sec.title || 'Utama'}"` });
+          else unmatched.push(`Sub tidak ditemukan: ${st.title}`);
+        } else if (tool === 'create_tab' && st.title) {
+          actions.push({ checked: true, type: 'create_tab', value: st.title.trim().toUpperCase(), eventDate: st.eventDate || '', label: `Buat tab baru "${st.title.trim().toUpperCase()}"` });
+        } else if (tool === 'switch_tab' && st.title) {
+          actions.push({ checked: true, type: 'switch_tab', value: st.title.trim().toUpperCase(), label: `Buka / pindah ke tab "${st.title.trim().toUpperCase()}"` });
+        } else if (tool === 'rename_tab' && st.newTitle) {
+          actions.push({ checked: true, type: 'rename_tab', value: st.newTitle.trim().toUpperCase(), label: `Ubah nama tab menjadi "${st.newTitle.trim().toUpperCase()}"` });
+        } else if (tool === 'duplicate_tab') {
+          actions.push({ checked: true, type: 'duplicate_tab', label: `Duplikat tab "${sh.tabName}"` });
+        } else if (tool === 'delete_tab' && st.title) {
+          actions.push({ checked: true, type: 'delete_tab', value: st.title.trim().toUpperCase(), label: `Hapus tab "${st.title.trim().toUpperCase()}"` });
+        } else if (tool === 'create_workbook' && st.title) {
+          actions.push({ checked: true, type: 'create_workbook', title: st.title.trim().toUpperCase(), eventDate: st.eventDate || '', tabs: st.tabs || [], label: `Buat & buka dokumen baru "${st.title.trim().toUpperCase()}"` });
+        } else if (tool === 'rename_doc' && st.newTitle) {
+          actions.push({ checked: true, type: 'rename_doc', value: st.newTitle.trim().toUpperCase(), label: `Ubah judul dokumen menjadi "${st.newTitle.trim().toUpperCase()}"` });
+        } else if (tool === 'set_date' && st.date) {
+          const iso = parseIndonesianDate(st.date) || st.date;
+          actions.push({ checked: true, type: 'set_date', value: iso, label: `Ubah tanggal kegiatan menjadi ${formatShortDateId(iso)}` });
+        } else if (tool === 'add_column' && st.label) {
+          const lbl = formatValueCase(st.label.trim());
+          actions.push({ checked: true, type: 'add_col', value: lbl, dbKey: st.dbKey || '', label: `Tambah kolom baru "${lbl}"` });
+        } else if (tool === 'rename_column' && st.oldLabel && st.newLabel) {
+          actions.push({ checked: true, type: 'rename_column', oldLabel: st.oldLabel.trim(), newLabel: formatValueCase(st.newLabel.trim()), label: `Ubah nama kolom "${st.oldLabel.trim().toUpperCase()}" → "${st.newLabel.trim().toUpperCase()}"` });
+        } else if (tool === 'delete_column' && st.label) {
+          actions.push({ checked: true, type: 'delete_col', value: st.label.trim(), label: `Hapus kolom "${st.label.trim().toUpperCase()}"` });
+        } else if (tool === 'sort_rows') {
+          const field = String(st.field || 'nama').toLowerCase();
+          const dir = String(st.dir || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+          actions.push({ checked: true, type: 'sort_rows', field, dir, sub: st.sub || '', label: `Urutkan berdasarkan ${field.toUpperCase()} (${dir === 'asc' ? 'A–Z' : 'Z–A'})` });
+        } else if (tool === 'clean_empty') {
+          actions.push({ checked: true, type: 'clean_empty', label: 'Rapikan semua baris kosong di tab ini' });
+        } else if (tool === 'remove_duplicates') {
+          actions.push({ checked: true, type: 'remove_duplicates', sub: st.sub || '', label: st.sub ? `Hapus nama ganda di Sub "${st.sub.toUpperCase()}"` : 'Hapus semua nama ganda (duplikat) di tab ini' });
+        } else if (tool === 'set_uppercase') {
+          const en = Boolean(st.enabled);
+          actions.push({ checked: true, type: 'set_uppercase', value: en, label: `${en ? 'Aktifkan' : 'Matikan'} mode huruf KAPITAL` });
+        } else if (tool === 'add_db_person' && st.data && st.data.nama) {
+          actions.push({ checked: true, type: 'add_db_person', data: st.data, label: `Tambah personel ke Database Master: ${st.data.nama}` });
+        } else if (tool === 'update_db_person' && st.query && st.data) {
+          const { candidates } = findPersonCandidatesLocal(st.query);
+          if (candidates.length > 0) {
+            actions.push({ checked: true, type: 'update_db_person', personId: candidates[0].id, personName: candidates[0].nama, data: st.data, label: `Perbarui data master ${candidates[0].nama}` });
+          } else {
+            unmatched.push(`DB: ${st.query}`);
+          }
+        } else if (tool === 'add_db_label' && st.label) {
+          actions.push({ checked: true, type: 'add_db_label', labelName: st.label.trim(), addToSheet: st.addToSheet !== false, label: `Tambah label database baru "${st.label.trim()}"` });
+        } else if (tool === 'undo' || tool === 'redo') {
+          actions.push({ checked: true, type: tool, label: tool === 'undo' ? 'Undo perubahan terakhir' : 'Redo perubahan terakhir' });
+        } else if (['export_excel', 'export_all', 'export_docs', 'copy_table'].includes(tool)) {
+          const lblMap = {
+            export_excel: 'Export tab aktif ke Excel (.xlsx)',
+            export_all: 'Export semua tab dokumen ke Excel (.xlsx)',
+            export_docs: 'Export tab aktif ke Docs (.doc)',
+            copy_table: 'Salin tabel ke clipboard (format garis hitam)'
+          };
+          actions.push({ checked: true, type: tool, label: lblMap[tool] });
+        }
+      });
+
+      const summaryParts = [];
+      if (assignments.length > 0) summaryParts.push(`${assignments.length} personel siap dimasukkan`);
+      if (actions.length > 0) summaryParts.push(`${actions.length} aksi perintah`);
+
+      return {
+        summary: aiPlan.summary || (summaryParts.length ? `Perintah dipahami: ${summaryParts.join(' & ')}.` : 'Tidak ada aksi yang dihasilkan.'),
+        assignments,
+        actions,
+        unmatched,
+        engineMode: 'cloud',
+        providerLabel: proxyResp.provider || 'Cloud AI'
+      };
     }
 
     async function runAiDetection() {
       const instruction = document.getElementById('ai-instruction-input')?.value.trim();
       if (!instruction) {
-        showToast('Masukkan daftar nama pendek atau instruksi terlebih dahulu!', 'warning');
+        showToast('Masukkan perintah atau daftar nama terlebih dahulu!', 'warning');
         return;
       }
 
       const resultArea = document.getElementById('ai-result-area');
       const runBtn = document.getElementById('btn-run-ai');
       const applyBtn = document.getElementById('btn-apply-ai');
-      runBtn.disabled = true;
-      runBtn.textContent = 'Menganalisis...';
-      applyBtn.classList.add('hidden');
       resultArea.classList.remove('hidden');
-      resultArea.innerHTML = `<div class="p-4 text-center text-xs text-indigo-700 bg-indigo-50 rounded-xl animate-pulse">✨ AI sedang mencocokkan nama & memahami instruksi Anda terhadap ${appData.database.length} data personel...</div>`;
 
-      const sh = getActiveSheet();
       const activeSec = getActiveSection();
-      const defaultSecTitle = activeSec ? activeSec.title : 'DAFTAR PERSONEL';
+      const defaultSecTitle = activeSec ? activeSec.title : '';
 
-      // Siapkan katalog ringkas database untuk AI
-      const dbCompact = appData.database.map(p => ({
-        id: p.id,
-        nama: p.nama,
-        nim: p.nim || '',
-        prodi: p.prodi || '',
-        cohort: p.cohort || '',
-        pangkat: p.pangkat || '',
-        jk: normalizeGender(p.jk),
-        tugas_ke: getPersonAssignmentCount(p.id)
-      }));
+      let plan = null;
 
-      const systemPrompt = `Anda adalah asisten pendataan personalia UNHAN RI (RIDUSheets).
-Tugas Anda: mencocokkan daftar nama pendek, panggilan, NIM, atau kriteria filter dari instruksi pengguna dengan katalog DATABASE PERSONEL yang tersedia.
-Aturan ketat:
-1. Hanya gunakan personId yang PERSIS ada di katalog database. Jangan mengarang ID atau nama baru.
-2. Jika pengguna menyebut nama pendek atau panggilan, cari nama lengkap yang paling cocok di database.
-3. Jika pengguna meminta berdasarkan kriteria tertentu (prodi, cohort, L/P, atau beban tugas), pilih dari database sesuai kriteria dan urutkan dari tugas_ke terkecil.
-4. Tentukan target Sub (sectionTitle) sesuai instruksi. Jika tidak disebutkan, gunakan "${defaultSecTitle}".
-5. Tentukan isi kolom BAGIAN/TUGAS (bagian) jika disebutkan pada instruksi, jika tidak kosongkan "".
-6. Jika ada nama yang benar-benar tidak ditemukan di database, masukkan ke array unmatched.`;
-
-      const userPrompt = `Sub yang sudah ada di tab ini: ${sh.sections.map(s => s.title).join(', ')}.
-Default Sub aktif: ${defaultSecTitle}.
-
-INSTRUKSI PENGGUNA:
-${instruction}
-
-DATABASE PERSONEL (JSON):
-${JSON.stringify(dbCompact)}`;
-
-      const payload = {
-        contents: [{ parts: [{ text: userPrompt }] }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
-            properties: {
-              summary: { type: 'STRING' },
-              assignments: {
-                type: 'ARRAY',
-                items: {
-                  type: 'OBJECT',
-                  properties: {
-                    personId: { type: 'STRING' },
-                    matchedInput: { type: 'STRING' },
-                    sectionTitle: { type: 'STRING' },
-                    bagian: { type: 'STRING' }
-                  },
-                  required: ['personId', 'sectionTitle']
-                }
-              },
-              unmatched: {
-                type: 'ARRAY',
-                items: { type: 'STRING' }
-              }
-            },
-            required: ['summary', 'assignments', 'unmatched']
-          }
+      if (isAiProxyEnabled()) {
+        runBtn.disabled = true;
+        runBtn.textContent = 'Memproses...';
+        applyBtn.classList.add('hidden');
+        resultArea.innerHTML = `<div class="p-3.5 text-center text-xs text-indigo-700 bg-indigo-50 rounded-xl animate-pulse">✨ RIDU Intelligence sedang menganalisis perintah Anda...</div>`;
+        try {
+          const proxyResp = await callRiduAiProxy(instruction);
+          plan = compileAiStepsToPlan(proxyResp, defaultSecTitle);
+        } catch (err) {
+          console.warn('Cloud AI Proxy gagal, beralih ke mesin lokal:', err);
+          plan = runLocalInstructionEngine(instruction, defaultSecTitle);
+          plan.engineMode = 'local_fallback';
+          plan.providerLabel = 'Lokal (Fallback)';
+        } finally {
+          runBtn.disabled = false;
         }
-      };
-
-     let plan = null;
-      let usedFallback = false;
-      let aiErrorMsg = '';
-      try {
-        const activeKey = (OWNER_CONFIG.geminiApiKey || '').trim();
-        if (!activeKey) {
-          throw new Error('OWNER_CONFIG.geminiApiKey masih kosong');
-        }
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
-        const data = await callGeminiWithBackoff(apiUrl, payload, 2);
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) {
-          throw new Error('Respons Gemini kosong');
-        }
-        plan = JSON.parse(text);
-      } catch (err) {
-        usedFallback = true;
-        aiErrorMsg = err?.message || String(err);
-        console.warn('Gemini AI gagal, pakai pencocokan lokal:', err);
-        plan = runLocalSmartMatcher(instruction, defaultSecTitle);
+      } else {
+        plan = runLocalInstructionEngine(instruction, defaultSecTitle);
+        plan.engineMode = 'local';
+        plan.providerLabel = 'Lokal';
       }
 
-      runBtn.disabled = false;
-      runBtn.textContent = '✨ Deteksi Ulang';
-
-      if (!plan || !Array.isArray(plan.assignments)) {
-        resultArea.innerHTML = `<div class="p-3 bg-red-50 text-red-700 rounded-xl text-xs">Gagal memproses instruksi. Coba perjelas daftar nama.</div>`;
-        return;
-      }
-
-      // Validasi semua personId benar-benar ada di database
-      const validAssignments = plan.assignments
-        .map((a, idx) => {
-          const person = appData.database.find(p => p.id === a.personId);
-          if (!person) return null;
-          return {
-            idx,
-            checked: true,
-            person,
-            matchedInput: a.matchedInput || '',
-            sectionTitle: formatValueCase(a.sectionTitle || defaultSecTitle),
-            bagian: formatValueCase(a.bagian || '')
-          };
-        })
-        .filter(Boolean);
-
-   ui.aiPreviewPlan = {
-        summary: plan.summary || (usedFallback ? `Pencocokan lokal (${aiErrorMsg})` : 'Berhasil dicocokkan oleh AI'),
-        assignments: validAssignments,
-        unmatched: Array.isArray(plan.unmatched) ? plan.unmatched : [],
-        usedFallback
-      };
-
+      runBtn.textContent = '✨ Proses Ulang';
+      ui.aiPreviewPlan = plan;
       renderAiPreview();
     }
 
-    // Fallback lokal cerdas bila offline / di luar lingkungan API key
-    function runLocalSmartMatcher(text, defaultSecTitle) {
-      const parts = text.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
-      const assignments = [];
-      const unmatched = [];
-      let currentSection = defaultSecTitle;
-
-      parts.forEach(raw => {
-        const clean = raw.replace(/^\d+[\.\)]\s*/, '').trim();
-        if (!clean) return;
-        const secMatch = clean.match(/^(?:Sub|bagian)\s+([a-zA-Z0-9\s]+)\s*:\s*(.*)$/i);
-        let segment = clean;
-        if (secMatch) {
-          currentSection = secMatch[1].trim().toUpperCase();
-          segment = secMatch[2].trim();
-          if (!segment) return;
-        }
-        let bagian = '';
-        const roleMatch = segment.match(/^(.+?)\s*(?:\(([^)]+)\)|\s+jadi\s+(.+)|\s+sebagai\s+(.+))$/i);
-        let queryName = segment;
-        if (roleMatch) {
-          queryName = roleMatch[1].trim();
-          bagian = (roleMatch[2] || roleMatch[3] || roleMatch[4] || '').trim().toUpperCase();
-        }
-        const qTokens = queryName.toLowerCase().split(/\s+/).filter(Boolean);
-        let best = null, bestScore = 0;
-        appData.database.forEach(p => {
-          const n = `${p.nama} ${p.nim}`.toLowerCase();
-          const hits = qTokens.filter(t => n.includes(t)).length;
-          if (hits === qTokens.length && hits > 0) {
-            const sc = p.nama.toLowerCase().startsWith(queryName.toLowerCase()) ? 100 : 50 + hits;
-            if (sc > bestScore) { bestScore = sc; best = p; }
-          }
-        });
-        if (best) {
-          assignments.push({ personId: best.id, matchedInput: queryName, sectionTitle: currentSection, bagian });
-        } else {
-          unmatched.push(queryName);
-        }
-      });
-
-      return {
-        summary: `Pencocokan otomatis lokal menemukan ${assignments.length} personel.`,
-        assignments,
-        unmatched
-      };
+    function changeAiCandidate(assignIdx, newPersonId) {
+      const plan = ui.aiPreviewPlan;
+      if (!plan || !plan.assignments[assignIdx]) return;
+      const found = appData.database.find(p => p.id === newPersonId);
+      if (found) {
+        plan.assignments[assignIdx].person = found;
+        renderAiPreview();
+      }
     }
 
     function renderAiPreview() {
@@ -4097,30 +6073,61 @@ ${JSON.stringify(dbCompact)}`;
       const wb = getActiveWorkbook();
       const sh = getActiveSheet();
       const existingInTab = getAllPersonIdsInSheet(sh);
+      const existingSectionSet = new Set(sh.sections.map(s => s.title.toUpperCase()).filter(Boolean));
 
-      const selectedCount = plan.assignments.filter(a => a.checked).length;
-      if (selectedCount > 0) {
+      const selectedAssignCount = (plan.assignments || []).filter(a => a.checked).length;
+      const selectedActionCount = (plan.actions || []).filter(a => a.checked).length;
+      const totalSelected = selectedAssignCount + selectedActionCount;
+
+      if (totalSelected > 0) {
         applyBtn.classList.remove('hidden');
-        applyBtn.textContent = `Masukkan ${selectedCount} Personel ke Tabel`;
+        if (selectedAssignCount > 0 && selectedActionCount === 0) {
+          applyBtn.textContent = `Masukkan ${selectedAssignCount} Personel ke Tabel`;
+        } else {
+          applyBtn.textContent = `Jalankan Perintah (${totalSelected})`;
+        }
       } else {
         applyBtn.classList.add('hidden');
       }
 
+      const actionBadgeStyle = (type) => {
+        if (type.startsWith('delete') || type.startsWith('remove') || type === 'clear_section') return 'bg-red-100 text-red-700';
+        if (type.startsWith('export') || type === 'copy_table') return 'bg-purple-100 text-purple-700';
+        if (type.startsWith('create') || type.startsWith('add_')) return 'bg-emerald-100 text-emerald-800';
+        return 'bg-blue-100 text-sheets-blue';
+      };
+
+      const modeBadgeCls = plan.engineMode === 'cloud'
+        ? 'bg-indigo-100 text-indigo-800'
+        : (plan.engineMode === 'local_fallback' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
+
       resultArea.innerHTML = `
-        <div class="text-xs font-semibold text-gray-800 flex items-center justify-between">
-          <span>Hasil Deteksi (${plan.assignments.length} ditemukan)</span>
-          ${plan.usedFallback ? '<span class="text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800">Mode Pencocokan Lokal</span>' : '<span class="text-[10px] px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">Gemini AI</span>'}
+        <div class="text-xs font-semibold text-gray-800 flex items-center justify-between gap-2">
+          <span>Pratinjau Eksekusi</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${modeBadgeCls}">✨ ${escapeHtml(plan.providerLabel || 'RIDU Intelligence')}</span>
         </div>
         <p class="text-[11px] text-gray-600">${escapeHtml(plan.summary)}</p>
 
-        ${plan.assignments.length > 0 ? `
+        ${plan.actions && plan.actions.length > 0 ? `
+          <div class="max-h-40 overflow-y-auto divide-y divide-gray-100 border border-blue-200 rounded-xl bg-blue-50/40">
+            ${plan.actions.map((ac, i) => `
+              <label class="flex items-center gap-2.5 px-2.5 py-2 text-xs text-gray-800 cursor-pointer hover:bg-blue-50/70">
+                <input type="checkbox" ${ac.checked ? 'checked' : ''} onchange="ui.aiPreviewPlan.actions[${i}].checked = this.checked; renderAiPreview();" class="accent-sheets-blue" />
+                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase shrink-0 ${actionBadgeStyle(ac.type)}">AKSI</span>
+                <span class="flex-1 min-w-0 font-medium">${escapeHtml(ac.label)}</span>
+              </label>`).join('')}
+          </div>` : ''}
+
+        ${plan.assignments && plan.assignments.length > 0 ? `
           <div class="max-h-56 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-xl bg-white">
             ${plan.assignments.map((a, i) => {
               const isDup = existingInTab.has(a.person.id);
               const conflicts = checkPersonConflictForSheet(a.person.id, sh, wb);
+              const isNewSub = a.sectionTitle && !existingSectionSet.has(a.sectionTitle.toUpperCase());
+              const hasMulti = a.candidates && a.candidates.length > 1;
               return `
-                <label class="flex items-start gap-2.5 p-2.5 hover:bg-gray-50 cursor-pointer text-xs">
-                  <input type="checkbox" ${a.checked ? 'checked' : ''} onchange="ui.aiPreviewPlan.assignments[${i}].checked = this.checked; renderAiPreview();" class="mt-0.5 accent-sheets-green" />
+                <div class="flex items-start gap-2.5 p-2.5 hover:bg-gray-50 text-xs">
+                  <input type="checkbox" ${a.checked ? 'checked' : ''} onchange="ui.aiPreviewPlan.assignments[${i}].checked = this.checked; renderAiPreview();" class="mt-0.5 accent-sheets-green cursor-pointer" />
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       ${a.matchedInput ? `<span class="text-[10px] text-gray-400">"${escapeHtml(a.matchedInput)}" →</span>` : ''}
@@ -4128,18 +6135,26 @@ ${JSON.stringify(dbCompact)}`;
                       ${isDup ? '<span class="text-[9.5px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">⚠️ Sudah di tab</span>' : ''}
                       ${conflicts.length > 0 ? '<span class="text-[9.5px] px-1.5 py-0.2 rounded bg-red-100 text-red-700 font-bold">⚠️ Bentrok Tgl</span>' : ''}
                     </div>
-                    <div class="text-[10.5px] text-gray-500 mt-0.5">
-                      Sub: <b class="text-sheets-greenDark">${escapeHtml(a.sectionTitle)}</b>
-                      ${a.bagian ? ` • Bagian: <b class="text-indigo-700">${escapeHtml(a.bagian)}</b>` : ''}
-                      • ${escapeHtml(a.person.prodi || '')} ${escapeHtml(a.person.cohort || '')}
+                    <div class="text-[10.5px] text-gray-500 mt-0.5 flex flex-wrap items-center gap-1">
+                      <span>Sub: <b class="text-sheets-greenDark">${escapeHtml(a.sectionTitle || 'Utama')}</b></span>
+                      ${isNewSub ? '<span class="text-[9.5px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">+ Sub Baru</span>' : ''}
+                      ${a.bagian ? `<span>• Bagian: <b class="text-indigo-700">${escapeHtml(a.bagian)}</b></span>` : ''}
+                      <span>• ${escapeHtml(a.person.prodi || '')} ${escapeHtml(a.person.cohort || '')}</span>
                     </div>
+                    ${hasMulti ? `
+                      <div class="mt-1.5 flex items-center gap-1.5">
+                        <span class="text-[10px] text-sheets-blue font-medium shrink-0">${a.candidates.length} nama mirip:</span>
+                        <select onchange="changeAiCandidate(${i}, this.value)" class="flex-1 min-w-0 text-[11px] bg-blue-50/70 border border-blue-200 rounded-md px-1.5 py-0.5 text-gray-800 outline-none">
+                          ${a.candidates.map(c => `<option value="${c.id}" ${c.id === a.person.id ? 'selected' : ''}>${escapeHtml(c.nama)} (${escapeHtml(c.prodi || '-')}${c.cohort ? ' • ' + escapeHtml(c.cohort) : ''})</option>`).join('')}
+                        </select>
+                      </div>` : ''}
                   </div>
-                </label>`;
+                </div>`;
             }).join('')}
-          </div>` : '<div class="p-3 rounded-xl bg-amber-50 text-amber-800 text-xs">Tidak ada nama yang cocok dengan database pers.</div>'}
+          </div>` : ''}
 
-        ${plan.unmatched.length > 0 ? `
-          <div class="p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-800">
+        ${plan.unmatched && plan.unmatched.length > 0 ? `
+          <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
             <b>Tidak ditemukan di database:</b> ${plan.unmatched.map(escapeHtml).join(', ')}
           </div>` : ''}
       `;
@@ -4148,26 +6163,266 @@ ${JSON.stringify(dbCompact)}`;
     function applyAiAssignments() {
       const plan = ui.aiPreviewPlan;
       if (!plan) return;
-      const chosen = plan.assignments.filter(a => a.checked);
-      if (chosen.length === 0) return;
+      const chosen = (plan.assignments || []).filter(a => a.checked);
+      const chosenActions = (plan.actions || []).filter(a => a.checked);
+      if (chosen.length === 0 && chosenActions.length === 0) return;
 
-      const wb = getActiveWorkbook();
+      // Tangani undo/redo langsung jika itu satu-satunya aksi
+      if (chosen.length === 0 && chosenActions.length === 1 && (chosenActions[0].type === 'undo' || chosenActions[0].type === 'redo')) {
+        closeModal();
+        if (chosenActions[0].type === 'undo') performUndo();
+        else performRedo();
+        return;
+      }
+
+      let wb = getActiveWorkbook();
+      let postExportType = null;
+      let postHistoryAction = null;
+      let dupCount = 0, conflictCount = 0;
+
+      const findOrCreateSectionInActive = (secTitle) => {
+        const shCur = getActiveSheet();
+        const cleanTitle = formatValueCase(secTitle || '');
+        if (!cleanTitle) return getActiveSection() || shCur.sections[0];
+        let sec = shCur.sections.find(s => s.title.toUpperCase() === cleanTitle.toUpperCase());
+        if (!sec) {
+          if (shCur.sections.length === 1 && !shCur.sections[0].title && !shCur.sections[0].rows.some(isRowHasContent)) {
+            shCur.sections[0].title = cleanTitle;
+            sec = shCur.sections[0];
+          } else {
+            sec = { id: uid('sec'), title: cleanTitle, rows: [createEmptyRowObject(shCur), createEmptyRowObject(shCur)] };
+            shCur.sections.push(sec);
+          }
+        }
+        ui.activeSectionId = sec.id;
+        return sec;
+      };
+
+      // 1) Jalankan semua aksi dari Unified Tool Registry
+      chosenActions.forEach(ac => {
+        wb = getActiveWorkbook();
+        const shCur = getActiveSheet();
+        const bagianCol = shCur?.columns.find(c => c.label.toUpperCase().includes('BAGIAN') || c.label.toUpperCase().includes('TUGAS') || c.label.toUpperCase().includes('KET'));
+
+        if (ac.type === 'create_workbook') {
+          const newWbId = uid('wb');
+          const tNames = (Array.isArray(ac.tabs) && ac.tabs.length) ? ac.tabs : ['SHEET 1'];
+          const newSheets = tNames.map(tn => {
+            const cols = createDefaultColumns();
+            const dummy = { columns: cols };
+            return { id: uid('sh'), tabName: String(tn).toUpperCase(), eventDate: ac.eventDate || '', columns: cols, sections: [{ id: uid('sec'), title: '', rows: [createEmptyRowObject(dummy), createEmptyRowObject(dummy)] }] };
+          });
+          appData.workbooks.unshift({ id: newWbId, name: ac.title, owner: 'me', updatedAt: Date.now(), eventDate: ac.eventDate || '', sheets: newSheets });
+          ui.activeWorkbookId = newWbId;
+          ui.activeSheetId = newSheets[0].id;
+          ui.activeSectionId = newSheets[0].sections[0].id;
+          wb = getActiveWorkbook();
+        } else if (ac.type === 'create_tab') {
+          if (!wb.sheets.some(s => s.tabName.toUpperCase() === ac.value.toUpperCase())) {
+            const cols = createDefaultColumns();
+            const created = { id: uid('sh'), tabName: ac.value.toUpperCase(), eventDate: ac.eventDate || wb.eventDate || '', columns: cols, sections: [{ id: uid('sec'), title: '', rows: [] }] };
+            created.sections[0].rows.push(createEmptyRowObject(created), createEmptyRowObject(created));
+            wb.sheets.push(created);
+            ui.activeSheetId = created.id;
+            ui.activeSectionId = created.sections[0].id;
+          }
+        } else if (ac.type === 'switch_tab') {
+          const hit = wb.sheets.find(s => s.tabName.toUpperCase() === ac.value.toUpperCase() || s.tabName.toUpperCase().includes(ac.value.toUpperCase()));
+          if (hit) {
+            ui.activeSheetId = hit.id;
+            ui.activeSectionId = hit.sections[0]?.id || null;
+          }
+        } else if (ac.type === 'rename_tab') {
+          shCur.tabName = ac.value.toUpperCase();
+        } else if (ac.type === 'duplicate_tab') {
+          const copy = JSON.parse(JSON.stringify(shCur));
+          copy.id = uid('sh');
+          copy.tabName = `${shCur.tabName} (COPY)`;
+          copy.sections.forEach(s => { s.id = uid('sec'); s.rows.forEach(r => { r.id = uid('row'); }); });
+          wb.sheets.push(copy);
+          ui.activeSheetId = copy.id;
+          ui.activeSectionId = copy.sections[0]?.id || null;
+        } else if (ac.type === 'delete_tab') {
+          if (wb.sheets.length > 1) {
+            const hit = wb.sheets.find(s => s.tabName.toUpperCase() === ac.value.toUpperCase() || s.tabName.toUpperCase().includes(ac.value.toUpperCase()));
+            if (hit) {
+              wb.sheets = wb.sheets.filter(s => s.id !== hit.id);
+              if (ui.activeSheetId === hit.id) {
+                ui.activeSheetId = wb.sheets[0].id;
+                ui.activeSectionId = wb.sheets[0].sections[0]?.id || null;
+              }
+            }
+          }
+        } else if (ac.type === 'rename_doc') {
+          wb.name = ac.value;
+        } else if (ac.type === 'set_date') {
+          shCur.eventDate = ac.value;
+          if (!wb.eventDate) wb.eventDate = ac.value;
+        } else if (ac.type === 'add_col') {
+          const cid = uid('c');
+          const matchDb = appData.dbColumns.find(c => c.key === ac.dbKey || c.label.toLowerCase() === ac.value.toLowerCase() || c.key === ac.value.toLowerCase());
+          const dbKey = matchDb ? matchDb.key : '';
+          shCur.columns.push({ id: cid, label: formatValueCase(ac.value), dbKey, width: 130, align: 'center' });
+          shCur.sections.forEach(sec => sec.rows.forEach(r => {
+            if (dbKey && r.personId) {
+              const p = appData.database.find(x => x.id === r.personId);
+              r.cells[cid] = p && p[dbKey] !== undefined ? formatValueCase(p[dbKey]) : '';
+            } else {
+              r.cells[cid] = '';
+            }
+          }));
+        } else if (ac.type === 'rename_column') {
+          const target = shCur.columns.find(c => c.label.toLowerCase() === ac.oldLabel.toLowerCase() || c.label.toLowerCase().includes(ac.oldLabel.toLowerCase()));
+          if (target) target.label = formatValueCase(ac.newLabel);
+        } else if (ac.type === 'delete_col') {
+          if (shCur.columns.length > 1) {
+            const target = shCur.columns.find(c => c.label.toLowerCase() === ac.value.toLowerCase() || c.label.toLowerCase().includes(ac.value.toLowerCase()));
+            if (target) {
+              shCur.columns = shCur.columns.filter(c => c.id !== target.id);
+              shCur.sections.forEach(sec => sec.rows.forEach(r => { delete r.cells[target.id]; }));
+            }
+          }
+        } else if (ac.type === 'create_section') {
+          findOrCreateSectionInActive(ac.value);
+        } else if (ac.type === 'rename_section') {
+          const sec = shCur.sections.find(s => s.id === ac.secId);
+          if (sec) sec.title = formatValueCase(ac.value);
+        } else if (ac.type === 'delete_section') {
+          if (shCur.sections.length > 1) {
+            shCur.sections = shCur.sections.filter(s => s.id !== ac.secId);
+            if (ui.activeSectionId === ac.secId) ui.activeSectionId = shCur.sections[0].id;
+          }
+        } else if (ac.type === 'clear_section') {
+          const sec = shCur.sections.find(s => s.id === ac.secId);
+          if (sec) sec.rows = [createEmptyRowObject(shCur), createEmptyRowObject(shCur)];
+        } else if (ac.type === 'move_row') {
+          const fromSec = shCur.sections.find(s => s.id === ac.fromSecId);
+          const rowObj = fromSec ? fromSec.rows.find(r => r.id === ac.rowId) : null;
+          if (fromSec && rowObj) {
+            const destSec = findOrCreateSectionInActive(ac.targetSection);
+            if (destSec.id !== fromSec.id) {
+              if (fromSec.rows.length <= 1) fromSec.rows[0] = createEmptyRowObject(shCur);
+              else fromSec.rows = fromSec.rows.filter(r => r.id !== ac.rowId);
+              if (bagianCol && ac.bagian) rowObj.cells[bagianCol.id] = formatValueCase(ac.bagian);
+              const emptyIdx = destSec.rows.findIndex(r => !isRowHasContent(r));
+              if (emptyIdx !== -1) destSec.rows[emptyIdx] = rowObj;
+              else destSec.rows.push(rowObj);
+              const lastR = destSec.rows[destSec.rows.length - 1];
+              if (!lastR || isRowHasContent(lastR)) destSec.rows.push(createEmptyRowObject(shCur));
+            } else if (bagianCol && ac.bagian) {
+              rowObj.cells[bagianCol.id] = formatValueCase(ac.bagian);
+            }
+          }
+        } else if (ac.type === 'swap_row') {
+          const sec = shCur.sections.find(s => s.id === ac.secId);
+          const rowObj = sec ? sec.rows.find(r => r.id === ac.rowId) : null;
+          const repl = appData.database.find(p => p.id === ac.newPersonId);
+          if (rowObj && repl) {
+            fillRowWithPerson(rowObj, repl, shCur);
+          }
+        } else if (ac.type === 'update_role') {
+          const sec = shCur.sections.find(s => s.id === ac.secId);
+          const rowObj = sec ? sec.rows.find(r => r.id === ac.rowId) : null;
+          if (rowObj && bagianCol) rowObj.cells[bagianCol.id] = formatValueCase(ac.bagian);
+        } else if (ac.type === 'update_cell') {
+          const sec = shCur.sections.find(s => s.id === ac.secId);
+          const rowObj = sec ? sec.rows.find(r => r.id === ac.rowId) : null;
+          if (rowObj && ac.colId) rowObj.cells[ac.colId] = formatValueCase(ac.value);
+        } else if (ac.type === 'update_cell_bulk') {
+          const sec = shCur.sections.find(s => s.id === ac.secId);
+          if (sec && ac.colId) {
+            sec.rows.forEach(r => { if (isRowHasContent(r)) r.cells[ac.colId] = formatValueCase(ac.value); });
+          }
+        } else if (ac.type === 'remove_row') {
+          const sec = shCur.sections.find(s => s.id === ac.secId);
+          if (sec) {
+            if (sec.rows.length <= 1) sec.rows[0] = createEmptyRowObject(shCur);
+            else sec.rows = sec.rows.filter(r => r.id !== ac.rowId);
+          }
+        } else if (ac.type === 'remove_duplicates') {
+          const seen = new Set();
+          const targetSec = ac.sub ? findExistingSectionFuzzy(shCur, ac.sub) : null;
+          const secsToScan = targetSec ? [targetSec] : shCur.sections;
+          secsToScan.forEach(sec => {
+            const kept = [];
+            sec.rows.forEach(r => {
+              if (!isRowHasContent(r)) return;
+              const pk = resolvePersonKeyFromRow(r, shCur) || r.id;
+              if (!seen.has(pk)) { seen.add(pk); kept.push(r); }
+            });
+            sec.rows = kept.length > 0 ? [...kept, createEmptyRowObject(shCur)] : [createEmptyRowObject(shCur)];
+          });
+        } else if (ac.type === 'sort_rows') {
+          const targetCol = shCur.columns.find(c =>
+            c.dbKey === ac.field ||
+            c.label.toLowerCase().includes(ac.field) ||
+            (ac.field === 'jk' && (c.dbKey === 'jk' || c.label.toUpperCase().includes('L/P')))
+          ) || shCur.columns[0];
+          const targetSec = ac.sub ? findExistingSectionFuzzy(shCur, ac.sub) : null;
+          const secsToSort = targetSec ? [targetSec] : shCur.sections;
+          if (targetCol) {
+            secsToSort.forEach(sec => {
+              const filled = sec.rows.filter(isRowHasContent);
+              filled.sort((a, b) => {
+                const va = String(a.cells[targetCol.id] || '').toUpperCase();
+                const vb = String(b.cells[targetCol.id] || '').toUpperCase();
+                return ac.dir === 'desc' ? vb.localeCompare(va) : va.localeCompare(vb);
+              });
+              sec.rows = [...filled, createEmptyRowObject(shCur)];
+            });
+          }
+        } else if (ac.type === 'clean_empty') {
+          shCur.sections.forEach(sec => {
+            const filled = sec.rows.filter(isRowHasContent);
+            sec.rows = filled.length > 0 ? filled : [createEmptyRowObject(shCur)];
+          });
+        } else if (ac.type === 'set_uppercase') {
+          appData.uppercaseMode = ac.value;
+        } else if (ac.type === 'add_db_person' && ac.data) {
+          const rec = { id: uid('p'), nama: '', nim: '', pangkat: '', prodi: '', cohort: '', jk: '' };
+          Object.keys(ac.data).forEach(k => { rec[k] = k === 'jk' ? normalizeGender(ac.data[k]) : String(ac.data[k] || '').trim(); });
+          if (rec.nama) appData.database.unshift(rec);
+          populateFilterDropdowns();
+        } else if (ac.type === 'update_db_person' && ac.personId && ac.data) {
+          const p = appData.database.find(x => x.id === ac.personId);
+          if (p) {
+            Object.keys(ac.data).forEach(k => {
+              if (ac.data[k] !== undefined && ac.data[k] !== '') {
+                p[k] = k === 'jk' ? normalizeGender(ac.data[k]) : String(ac.data[k]).trim();
+              }
+            });
+            appData.workbooks.forEach(w => w.sheets.forEach(s => s.sections.forEach(sec => sec.rows.forEach(r => {
+              if (r.personId === p.id) fillRowWithPerson(r, p, s);
+            }))));
+            populateFilterDropdowns();
+          }
+        } else if (ac.type === 'add_db_label' && ac.labelName) {
+          const key = 'lbl_' + ac.labelName.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString(36).slice(-3);
+          appData.dbColumns.push({ key, label: ac.labelName, locked: false });
+          appData.database.forEach(p => { p[key] = ''; });
+          if (ac.addToSheet && shCur) {
+            const cid = uid('c');
+            shCur.columns.push({ id: cid, label: formatValueCase(ac.labelName), dbKey: key, width: 130, align: 'center' });
+            shCur.sections.forEach(sec => sec.rows.forEach(r => { r.cells[cid] = ''; }));
+          }
+          populateFilterDropdowns();
+        } else if (ac.type === 'undo' || ac.type === 'redo') {
+          postHistoryAction = ac.type;
+        } else if (ac.type === 'export_excel' || ac.type === 'export_all' || ac.type === 'export_docs' || ac.type === 'copy_table') {
+          postExportType = ac.type;
+        }
+      });
+
+      // 2) Masukkan personel ke Sub target
       const sh = getActiveSheet();
       const bagianCol = sh.columns.find(c => c.label.toUpperCase().includes('BAGIAN') || c.label.toUpperCase().includes('TUGAS') || c.label.toUpperCase().includes('KET'));
       const existingIds = getAllPersonIdsInSheet(sh);
-      let dupCount = 0, conflictCount = 0;
 
       chosen.forEach(item => {
         if (existingIds.has(item.person.id)) dupCount++;
         if (checkPersonConflictForSheet(item.person.id, sh, wb).length > 0) conflictCount++;
 
-        // Cari atau buat Sub target
-        let sec = sh.sections.find(s => s.title.toUpperCase() === item.sectionTitle.toUpperCase());
-        if (!sec) {
-          sec = { id: uid('sec'), title: formatValueCase(item.sectionTitle), rows: [createEmptyRowObject(sh)] };
-          sh.sections.push(sec);
-        }
-
+        const sec = findOrCreateSectionInActive(item.sectionTitle);
         let targetRow = sec.rows.find(r => !isRowHasContent(r));
         if (!targetRow) {
           targetRow = createEmptyRowObject(sh);
@@ -4176,6 +6431,12 @@ ${JSON.stringify(dbCompact)}`;
         fillRowWithPerson(targetRow, item.person, sh);
         if (bagianCol && item.bagian) {
           targetRow.cells[bagianCol.id] = formatValueCase(item.bagian);
+        }
+        if (item.extraCells && typeof item.extraCells === 'object') {
+          Object.entries(item.extraCells).forEach(([colName, val]) => {
+            const cObj = sh.columns.find(c => normalizeSearchStr(c.label) === normalizeSearchStr(colName) || normalizeSearchStr(c.label).includes(normalizeSearchStr(colName)));
+            if (cObj && val !== undefined && val !== '') targetRow.cells[cObj.id] = formatValueCase(val);
+          });
         }
         existingIds.add(item.person.id);
 
@@ -4190,12 +6451,24 @@ ${JSON.stringify(dbCompact)}`;
       closeModal();
       renderEditorAll();
 
+      // 3) Jalankan aksi lanjutan (export / undo / redo) jika diminta
+      if (postExportType === 'export_excel') exportActiveToExcel();
+      else if (postExportType === 'export_all') exportWorkbookToExcel();
+      else if (postExportType === 'export_docs') exportActiveToDocs();
+      else if (postExportType === 'copy_table') copySheetToClipboard();
+
+      if (postHistoryAction === 'undo') performUndo();
+      else if (postHistoryAction === 'redo') performRedo();
+
       if (conflictCount > 0) {
-        showToast(`✨ ${chosen.length} personel dimasukkan AI (⚠️ ${conflictCount} bentrok tanggal!)`, 'error');
+        showToast(`⚠️ ${chosen.length} personel dimasukkan (⚠️ ${conflictCount} bentrok tanggal!)`, 'error');
       } else if (dupCount > 0) {
-        showToast(`✨ ${chosen.length} personel dimasukkan AI (⚠️ ${dupCount} nama ganda di tab ini!)`, 'warning');
-      } else {
-        showToast(`✨ ${chosen.length} personel berhasil dimasukkan oleh AI!`, 'success');
+        showToast(`✨ ${chosen.length} personel dimasukkan (⚠️ ${dupCount} nama ganda di tab ini!)`, 'warning');
+      } else if (!postExportType && !postHistoryAction) {
+        const doneMsg = [];
+        if (chosen.length > 0) doneMsg.push(`${chosen.length} personel dimasukkan`);
+        if (chosenActions.length > 0) doneMsg.push(`${chosenActions.length} aksi dijalankan`);
+        showToast(`✨ Berhasil: ${doneMsg.join(' & ')}`, 'success');
       }
     }
 
