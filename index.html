@@ -324,7 +324,7 @@
             id="home-search-input"
             type="text"
             oninput="renderHomeView()"
-            placeholder="Cari dokumen pers, nama kegiatan, atau tab..."
+            placeholder="Cari dokumen, nama kegiatan, atau tab..."
             class="w-full pl-10 sm:pl-11 pr-4 py-2 sm:py-2.5 text-xs sm:text-sm bg-[#edf2fa] focus:bg-white rounded-full border border-transparent focus:border-gray-200 focus:shadow-md outline-none transition"
           />
         </div>
@@ -429,7 +429,7 @@
       <section class="max-w-5xl mx-auto px-3 sm:px-4 py-5 sm:py-6">
         <!-- Toolbar Daftar Dokumen -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-gray-100">
-          <div class="text-sm font-semibold text-gray-800">Daftar Dokumen Pers</div>
+          <div class="text-sm font-semibold text-gray-800">Daftar Dokumen</div>
           <div class="flex items-center gap-2 text-xs text-gray-600">
             <select id="home-sort-select" onchange="renderHomeView()" class="bg-transparent hover:bg-gray-100 px-2.5 py-1.5 rounded-md outline-none cursor-pointer font-medium">
               <option value="recent">Terakhir dibuka</option>
@@ -480,7 +480,7 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Refresh</span>
         </button>
-        <button onclick="openUploadModal()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition whitespace-nowrap" title="Ganti / Import 1 File Database Master (Excel / CSV)">Ganti File Master</button>
+        <button onclick="openUploadModal()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition whitespace-nowrap" title="Ganti / Import 1 File Database Master (Excel / CSV)">Ganti Database</button>
         <button onclick="exportDatabaseToExcel()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-sheets-greenLight text-sheets-greenDark hover:bg-green-200/70 transition whitespace-nowrap" title="Unduh Database Master ke Excel">Export DB (.xlsx)</button>
       </div>
     </header>
@@ -697,6 +697,17 @@
               </button>
             </div>
           </div>
+
+          <!-- Tombol Import Excel / CSV (Di samping menu Export) -->
+          <button
+            id="import-sheet-btn"
+            onclick="openImportSheetModal()"
+            class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold bg-white text-sheets-greenDark border border-sheets-green/60 hover:bg-sheets-greenLight transition shadow-xs whitespace-nowrap shrink-0"
+            title="Import file Excel (.xlsx/.xls) atau CSV langsung ke tabel & otomatis pilah kolom sesuai label"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            <span>Import</span>
+          </button>
 
           <!-- Tombol AI Deteksi & Input Otomatis -->
           <button
@@ -928,10 +939,10 @@
       <div id="selection-toolbar" class="px-3 py-1.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2 shrink-0 text-[11.5px]">
         <div class="flex items-center gap-1.5 text-gray-600 min-w-0">
           <span class="inline-block w-2 h-2 rounded-full bg-sheets-blue shrink-0"></span>
-          <span class="truncate"><b>Tarik ke bawah</b> / <b>tahan & geser</b> untuk pilih banyak</span>
+          <span class="truncate"><b>Tahan & tarik ke bawah</b> untuk pilih banyak</span>
         </div>
         <button onclick="toggleMultiSelectMode()" id="btn-multi-toggle" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white border border-gray-300 text-gray-700 hover:border-sheets-blue hover:text-sheets-blue transition">
-          Pilih Banyak
+          Select
         </button>
       </div>
 
@@ -939,7 +950,7 @@
       <div id="multi-select-actions" class="hidden px-3 py-2 bg-sheets-blueLight border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2">
           <span class="text-xs font-bold text-sheets-blue"><span id="selected-count">0</span> dipilih</span>
-          <button onclick="selectAllFiltered()" class="text-[11px] font-medium text-sheets-blue hover:underline">Pilih Semua (<span id="select-all-num">0</span>)</button>
+          <button onclick="selectAllFiltered()" class="text-[11px] font-medium text-sheets-blue hover:underline">Select All (<span id="select-all-num">0</span>)</button>
           <button onclick="clearMultiSelect()" class="text-[11px] font-medium text-gray-600 hover:underline">Batal</button>
         </div>
         <button
@@ -4002,6 +4013,793 @@
       } catch (e) {
         console.error(e);
         showToast('Gagal menyalin tabel', 'error');
+      }
+    }
+
+    /* =========================================================================
+       9B. IMPORT EXCEL / CSV LANGSUNG KE TABEL AKTIF (OTOMATIS PILAH KOLOM BY LABEL)
+       ========================================================================= */
+    let sheetImportState = null;
+
+    // Parser CSV khusus yang mendukung koma (,), titik koma (;) Excel Indonesia, tab (\t), kutipan, serta menjaga nol di depan NIM
+    function parseCsvTextToMatrix(csvText) {
+      const cleanText = String(csvText || '').replace(/^\uFEFF/, '');
+      const firstNonEmpty = cleanText.split(/\r?\n/).find(l => l.trim().length > 0) || '';
+      const countChar = (str, ch) => (str.match(new RegExp(`\\${ch}`, 'g')) || []).length;
+      const cComma = countChar(firstNonEmpty, ',');
+      const cSemi = countChar(firstNonEmpty, ';');
+      const cTab = countChar(firstNonEmpty, '\t');
+      let delim = ',';
+      if (cTab > cComma && cTab >= cSemi) delim = '\t';
+      else if (cSemi > cComma) delim = ';';
+
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < cleanText.length; i++) {
+        const ch = cleanText[i];
+        const next = cleanText[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === delim) {
+            row.push(field.trim());
+            field = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field.trim());
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function normalizeImportHeaderLabel(h) {
+      return String(h ?? '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function isNumberingHeader(rawHeader) {
+      const h = normalizeImportHeaderLabel(rawHeader).toLowerCase().replace(/\./g, '');
+      return h === '' || h === 'no' || h === 'no urut' || h === 'nourut' || h === 'nomor' || h === 'nomor urut' || h === '#' || h === 'num';
+    }
+
+    function classifyImportHeaderCanonical(rawHeader) {
+      const h = normalizeImportHeaderLabel(rawHeader).toLowerCase().replace(/[_.:]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!h) return '';
+      if (h === 'no' || h === 'no urut' || h === 'nourut' || h === 'nomor' || h === 'nomor urut' || h === '#') return '__numbering__';
+      if (h === 'nama' || h.includes('nama lengkap') || h.includes('nama kadet') || h.includes('nama pers') || h.includes('nama mhs') || h.includes('nama mahasiswa') || h.includes('nama peserta') || h === 'name' || h === 'full name' || (h.startsWith('nama') && !h.includes('kegiatan') && !h.includes('sub'))) return 'nama';
+      if (h === 'nim' || h === 'nrp' || h === 'npm' || h.includes('nim') || h.includes('nrp') || h.includes('no induk') || h.includes('nomor induk')) return 'nim';
+      if (h === 'prodi' || h.includes('program studi') || h.includes('progdi') || h.includes('jurusan') || h === 'ps') return 'prodi';
+      if (h === 'pangkat' || h === 'pkt' || h.includes('pangkat') || h.includes('tingkat')) return 'pangkat';
+      if (h === 'l/p' || h === 'p/l' || h === 'jk' || h === 'j/k' || h === 'lk/pr' || h.includes('jenis kelamin') || h.includes('kelamin') || h.includes('gender') || h === 'sex') return 'jk';
+      if (h === 'cohort' || h === 'co' || h.includes('cohort') || h.includes('angkatan')) return 'cohort';
+      if (h === 'bagian' || h === 'tugas' || h === 'jabatan' || h === 'posisi' || h === 'peran' || h === 'role' || h === 'sie' || h === 'seksi' || h === 'divisi' || h === 'ket' || h === 'keterangan' || h.includes('bagian') || h.includes('tugas') || h.includes('keterangan')) return 'bagian';
+      return '';
+    }
+
+    function isLikelyTableHeaderRow(rowArr, activeSheet) {
+      if (!Array.isArray(rowArr)) return false;
+      const nonEmpty = rowArr.map(c => normalizeImportHeaderLabel(c)).filter(Boolean);
+      if (nonEmpty.length < 2) return false;
+      // Jangan pernah anggap baris yang berisi angka NIM panjang (>=6 digit) sebagai header
+      if (nonEmpty.some(c => /^\d{6,}$/.test(c))) return false;
+
+      const sheetLabelSet = new Set((activeSheet?.columns || []).map(c => normalizeImportHeaderLabel(c.label).toLowerCase()));
+      const dbLabelSet = new Set((appData.dbColumns || []).map(c => normalizeImportHeaderLabel(c.label).toLowerCase()));
+
+      let hits = 0;
+      let hasDataKeyword = false;
+      nonEmpty.forEach(cell => {
+        const low = cell.toLowerCase();
+        const canon = classifyImportHeaderCanonical(cell);
+        if (canon) {
+          hits++;
+          if (canon !== '__numbering__') hasDataKeyword = true;
+        } else if (sheetLabelSet.has(low) || dbLabelSet.has(low)) {
+          hits++;
+          hasDataKeyword = true;
+        }
+      });
+
+      return (hits >= 2 && hasDataKeyword) || (hits >= 1 && hasDataKeyword && nonEmpty.length <= 12 && nonEmpty.every(c => c.length <= 28 && !/^\d+$/.test(c)));
+    }
+
+    function getMergedFullRowSet(ws) {
+      const mergedRows = new Set();
+      const merges = (ws && Array.isArray(ws['!merges'])) ? ws['!merges'] : [];
+      merges.forEach(m => {
+        if (m && m.s && m.e && m.s.r === m.e.r && (m.e.c - m.s.c) >= 2) {
+          mergedRows.add(m.s.r);
+        }
+      });
+      return mergedRows;
+    }
+
+    function parseMatrixIntoSheetSections(matrix, ws, activeSheet) {
+      const mergedBannerRows = getMergedFullRowSet(ws);
+      const headerRowIndices = [];
+      for (let r = 0; r < matrix.length; r++) {
+        if (isLikelyTableHeaderRow(matrix[r], activeSheet)) {
+          headerRowIndices.push(r);
+        }
+      }
+
+      // Fallback bila file tidak memiliki label header standar: gunakan baris non-kosong pertama dengan >= 2 kolom
+      if (headerRowIndices.length === 0) {
+        const firstIdx = matrix.findIndex(row => Array.isArray(row) && row.filter(c => normalizeImportHeaderLabel(c) !== '').length >= 2);
+        if (firstIdx !== -1) headerRowIndices.push(firstIdx);
+        else {
+          const singleIdx = matrix.findIndex(row => Array.isArray(row) && row.some(c => normalizeImportHeaderLabel(c) !== ''));
+          if (singleIdx !== -1) headerRowIndices.push(singleIdx);
+        }
+      }
+
+      if (headerRowIndices.length === 0) {
+        return { headers: [], sections: [] };
+      }
+
+      const headerOrder = [];
+      const headerSet = new Set();
+      const sections = [];
+
+      const registerHeader = (label) => {
+        const clean = normalizeImportHeaderLabel(label);
+        if (!clean || isNumberingHeader(clean)) return null;
+        const key = clean.toUpperCase();
+        if (!headerSet.has(key)) {
+          headerSet.add(key);
+          headerOrder.push(clean);
+        }
+        return key;
+      };
+
+      for (let b = 0; b < headerRowIndices.length; b++) {
+        const hIdx = headerRowIndices[b];
+        const prevEnd = b === 0 ? 0 : headerRowIndices[b - 1] + 1;
+        const nextHeaderIdx = b + 1 < headerRowIndices.length ? headerRowIndices[b + 1] : matrix.length;
+
+        // Cari judul Sub tepat di atas baris header (1 sel terisi atau sel merged)
+        let subTitle = '';
+        for (let up = hIdx - 1; up >= prevEnd; up--) {
+          const nonEmpty = (matrix[up] || []).map(c => normalizeImportHeaderLabel(c)).filter(Boolean);
+          if (nonEmpty.length === 0) continue;
+          if (nonEmpty.length === 1 || mergedBannerRows.has(up)) {
+            subTitle = nonEmpty[0];
+          }
+          break;
+        }
+
+        // Petakan kolom pada blok header ini
+        const rawHdrs = matrix[hIdx] || [];
+        const colIdxToKey = [];
+        rawHdrs.forEach((hVal, cIdx) => {
+          const k = registerHeader(hVal);
+          if (k) colIdxToKey.push({ cIdx, key: k });
+        });
+
+        // Tentukan batas akhir baris data blok ini (jangan menyerap baris judul Sub milik blok berikutnya)
+        let dataEnd = nextHeaderIdx;
+        if (b + 1 < headerRowIndices.length) {
+          for (let up = nextHeaderIdx - 1; up > hIdx; up--) {
+            const nonEmpty = (matrix[up] || []).map(c => normalizeImportHeaderLabel(c)).filter(Boolean);
+            if (nonEmpty.length === 0) {
+              dataEnd = up;
+              continue;
+            }
+            if (nonEmpty.length === 1 || mergedBannerRows.has(up)) {
+              dataEnd = up;
+            }
+            break;
+          }
+        }
+
+        let currentSec = { title: subTitle, rows: [] };
+        for (let r = hIdx + 1; r < dataEnd; r++) {
+          const arr = matrix[r] || [];
+          const nonEmpty = arr.map(c => normalizeImportHeaderLabel(c)).filter(Boolean);
+          if (nonEmpty.length === 0) continue;
+
+          // Jika di tengah data ada baris merged banner Sub (tanpa mengulang header), pisahkan otomatis jadi Sub baru!
+          if (mergedBannerRows.has(r) && nonEmpty.length === 1) {
+            if (currentSec.rows.length > 0) sections.push(currentSec);
+            currentSec = { title: nonEmpty[0], rows: [] };
+            continue;
+          }
+
+          // Abaikan baris total / jumlah di bagian bawah file Excel
+          const joinedLow = nonEmpty.join(' ').toLowerCase();
+          if (/^(?:total|jumlah)\b/.test(joinedLow) && nonEmpty.length <= 3) continue;
+
+          const rowObj = {};
+          let hasAnyVal = false;
+          colIdxToKey.forEach(({ cIdx, key }) => {
+            const rawV = arr[cIdx];
+            const val = rawV === null || rawV === undefined ? '' : String(rawV).trim();
+            if (val !== '') {
+              rowObj[key] = val;
+              hasAnyVal = true;
+            }
+          });
+
+          if (hasAnyVal) currentSec.rows.push(rowObj);
+        }
+
+        if (currentSec.rows.length > 0 || (subTitle && sections.length === 0)) {
+          sections.push(currentSec);
+        }
+      }
+
+      return { headers: headerOrder, sections };
+    }
+
+    function autoDetectTargetForImportHeader(rawHeader, activeSheet) {
+      const clean = normalizeImportHeaderLabel(rawHeader);
+      const low = clean.toLowerCase();
+      const cols = activeSheet ? activeSheet.columns : [];
+
+      // 1) Cocok persis dengan nama kolom yang sudah ada di tabel aktif
+      const exactCol = cols.find(c => normalizeImportHeaderLabel(c.label).toLowerCase() === low);
+      if (exactCol) return `col:${exactCol.id}`;
+
+      // 2) Cocok berdasarkan kategori / sinonim label (NAMA, NIM, PRODI, PANGKAT, L/P, COHORT, BAGIAN)
+      const canon = classifyImportHeaderCanonical(clean);
+      if (canon && canon !== '__numbering__') {
+        if (canon === 'bagian') {
+          const bagCol = cols.find(c => classifyImportHeaderCanonical(c.label) === 'bagian');
+          if (bagCol) return `col:${bagCol.id}`;
+        } else {
+          const byDbKey = cols.find(c => c.dbKey === canon || classifyImportHeaderCanonical(c.label) === canon);
+          if (byDbKey) return `col:${byDbKey.id}`;
+          // Jika labelnya ada di Database Master (misal COHORT), buat kolom baru otomatis terhubung ke dbKey tersebut!
+          const dbCol = appData.dbColumns.find(dc => dc.key === canon);
+          if (dbCol) return `new:${formatValueCase(clean)}:${dbCol.key}`;
+        }
+      }
+
+      // 3) Cocok dengan label kustom di Database Master
+      const exactDb = appData.dbColumns.find(dc => normalizeImportHeaderLabel(dc.label).toLowerCase() === low);
+      if (exactDb) {
+        const linkedSheetCol = cols.find(c => c.dbKey === exactDb.key);
+        if (linkedSheetCol) return `col:${linkedSheetCol.id}`;
+        return `new:${formatValueCase(clean)}:${exactDb.key}`;
+      }
+
+      // 4) Kolom tambahan di luar label default -> otomatis buat kolom baru sesuai header Excel
+      return `new:${formatValueCase(clean)}:`;
+    }
+
+    function findDatabasePersonForImportedRow(namaVal, nimVal) {
+      const cleanNim = String(nimVal || '').trim();
+      if (cleanNim) {
+        const byNim = appData.database.find(p => String(p.nim || '').trim() === cleanNim);
+        if (byNim) return byNim;
+      }
+      const cleanNama = normalizeSearchStr(namaVal || '');
+      if (cleanNama) {
+        const exact = appData.database.find(p => normalizeSearchStr(p.nama || '') === cleanNama);
+        if (exact) return exact;
+        const stripped = normalizeSearchStr(stripCadetPrefix(namaVal || ''));
+        if (stripped && stripped !== cleanNama) {
+          const exactStripped = appData.database.find(p => normalizeSearchStr(p.nama || '') === stripped);
+          if (exactStripped) return exactStripped;
+        }
+      }
+      return null;
+    }
+
+    function openImportSheetModal() {
+      const sh = getActiveSheet();
+      if (!sh) return;
+      sheetImportState = null;
+
+      openModal(
+        'Import Excel / CSV Langsung ke Tabel',
+        `
+          <div class="space-y-3.5">
+            <div
+              id="sheet-import-dropzone"
+              class="p-4 border-2 border-dashed border-sheets-green/50 bg-sheets-greenLight/25 rounded-xl text-center transition"
+              ondragover="event.preventDefault(); this.classList.add('border-sheets-green', 'bg-sheets-greenLight/60');"
+              ondragleave="this.classList.remove('border-sheets-green', 'bg-sheets-greenLight/60');"
+              ondrop="handleSheetImportDrop(event)"
+            >
+              <p class="text-xs sm:text-sm font-semibold text-gray-800">Pilih atau Seret File Excel (.xlsx / .xls) atau CSV</p>
+              <p class="text-[11px] text-gray-500 mt-1">Kolom otomatis dipilah berdasarkan label (NAMA, NIM, PRODI, PANGKAT, L/P, BAGIAN, dll.) dan mendeteksi Sub otomatis.</p>
+              <label class="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sheets-green text-white text-xs font-semibold hover:bg-sheets-greenDark cursor-pointer shadow-sm">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                <span>Pilih File Excel / CSV</span>
+                <input id="sheet-import-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleSheetImportFile(this.files[0])" />
+              </label>
+            </div>
+            <div id="sheet-import-preview" class="hidden space-y-3"></div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Batal</button>
+          <button id="btn-confirm-sheet-import" onclick="executeSheetImport()" disabled class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark disabled:opacity-40">Masukkan ke Tabel</button>
+        `
+      );
+    }
+
+    function handleSheetImportDrop(e) {
+      e.preventDefault();
+      const dz = document.getElementById('sheet-import-dropzone');
+      if (dz) dz.classList.remove('border-sheets-green', 'bg-sheets-greenLight/60');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleSheetImportFile(file);
+    }
+
+    async function handleSheetImportFile(file) {
+      if (!file) return;
+      const sh = getActiveSheet();
+      try {
+        const isCsv = /\.csv$/i.test(file.name);
+        const parsedSheets = [];
+
+        if (isCsv) {
+          const text = await file.text();
+          const matrix = parseCsvTextToMatrix(text);
+          const parsed = parseMatrixIntoSheetSections(matrix, null, sh);
+          parsedSheets.push({
+            name: file.name.replace(/\.csv$/i, '').trim() || 'IMPORT CSV',
+            headers: parsed.headers,
+            sections: parsed.sections
+          });
+        } else {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          wb.SheetNames.forEach(sName => {
+            const ws = wb.Sheets[sName];
+            const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+            const parsed = parseMatrixIntoSheetSections(matrix, ws, sh);
+            if (parsed.headers.length > 0 && parsed.sections.some(sec => sec.rows.length > 0)) {
+              parsedSheets.push({ name: sName, headers: parsed.headers, sections: parsed.sections });
+            }
+          });
+        }
+
+        if (parsedSheets.length === 0 || parsedSheets.every(ps => ps.headers.length === 0)) {
+          showToast('Tidak ditemukan tabel atau baris data valid pada file tersebut.', 'error');
+          return;
+        }
+
+        // Kumpulkan gabungan semua header unik dari sheet yang terpilih
+        const buildMappings = (sheetsList) => {
+          const allHeaders = [];
+          const seen = new Set();
+          sheetsList.forEach(ps => {
+            ps.headers.forEach(h => {
+              const k = h.toUpperCase();
+              if (!seen.has(k)) {
+                seen.add(k);
+                allHeaders.push({ key: k, label: h, target: autoDetectTargetForImportHeader(h, sh) });
+              }
+            });
+          });
+          return allHeaders;
+        };
+
+        sheetImportState = {
+          fileName: file.name,
+          sheets: parsedSheets,
+          selectedSheetIdx: parsedSheets.length > 1 ? 'all' : '0',
+          targetMode: parsedSheets.length > 1 ? 'new_tabs' : 'append', // 'append' | 'replace' | 'new_tabs'
+          autoFillDb: true,
+          mappings: buildMappings(parsedSheets)
+        };
+
+        renderSheetImportPreview();
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal membaca file Excel / CSV.', 'error');
+      }
+    }
+
+    function onSheetImportScopeChange(val) {
+      if (!sheetImportState) return;
+      const sh = getActiveSheet();
+      sheetImportState.selectedSheetIdx = val;
+      if (val === 'all') {
+        sheetImportState.targetMode = 'new_tabs';
+      } else if (sheetImportState.targetMode === 'new_tabs' && sheetImportState.sheets.length > 1) {
+        sheetImportState.targetMode = 'append';
+      }
+      const activeSheets = val === 'all' ? sheetImportState.sheets : [sheetImportState.sheets[Number(val)]].filter(Boolean);
+      const allHeaders = [];
+      const seen = new Set();
+      activeSheets.forEach(ps => {
+        ps.headers.forEach(h => {
+          const k = h.toUpperCase();
+          if (!seen.has(k)) {
+            seen.add(k);
+            const prev = sheetImportState.mappings.find(m => m.key === k);
+            allHeaders.push({ key: k, label: h, target: prev ? prev.target : autoDetectTargetForImportHeader(h, sh) });
+          }
+        });
+      });
+      sheetImportState.mappings = allHeaders;
+      renderSheetImportPreview();
+    }
+
+    function updateSheetImportMapping(idx, newTarget) {
+      if (!sheetImportState || !sheetImportState.mappings[idx]) return;
+      sheetImportState.mappings[idx].target = newTarget;
+      renderSheetImportPreview();
+    }
+
+    function renderSheetImportPreview() {
+      const st = sheetImportState;
+      const previewEl = document.getElementById('sheet-import-preview');
+      const btn = document.getElementById('btn-confirm-sheet-import');
+      if (!st || !previewEl) return;
+
+      const sh = getActiveSheet();
+      const activeSheets = st.selectedSheetIdx === 'all'
+        ? st.sheets
+        : [st.sheets[Number(st.selectedSheetIdx)]].filter(Boolean);
+
+      const totalRows = activeSheets.reduce((sum, ps) => sum + ps.sections.reduce((s2, sec) => s2 + sec.rows.length, 0), 0);
+      const totalSubs = activeSheets.reduce((sum, ps) => sum + ps.sections.length, 0);
+      const mappedCount = st.mappings.filter(m => m.target !== 'skip').length;
+
+      previewEl.classList.remove('hidden');
+      btn.disabled = totalRows === 0 || mappedCount === 0;
+      btn.textContent = `Masukkan ${totalRows} Baris ke Tabel`;
+
+      // Contoh 3 baris pertama untuk pratinjau cepat
+      const sampleRows = [];
+      for (const ps of activeSheets) {
+        for (const sec of ps.sections) {
+          for (const r of sec.rows) {
+            sampleRows.push({ sub: sec.title || ps.name, data: r });
+            if (sampleRows.length >= 3) break;
+          }
+          if (sampleRows.length >= 3) break;
+        }
+        if (sampleRows.length >= 3) break;
+      }
+
+      const activeMappings = st.mappings.filter(m => m.target !== 'skip');
+
+      const getMappingOptionsHtml = (m) => {
+        const existingOpts = sh.columns.map(c =>
+          `<option value="col:${c.id}" ${m.target === `col:${c.id}` ? 'selected' : ''}>Kolom: ${escapeHtml(c.label)}</option>`
+        ).join('');
+
+        // Tentukan dbKey default jika dibuat kolom baru
+        const canon = classifyImportHeaderCanonical(m.label);
+        const dbMatch = appData.dbColumns.find(dc => dc.key === canon || dc.label.toLowerCase() === m.label.toLowerCase());
+        const newVal = `new:${formatValueCase(m.label)}:${dbMatch ? dbMatch.key : ''}`;
+        const isNewSelected = m.target.startsWith('new:');
+
+        return `
+          <optgroup label="Cocokkan ke Kolom Tabel">
+            ${existingOpts}
+          </optgroup>
+          <optgroup label="Lainnya">
+            <option value="${escapeHtml(isNewSelected ? m.target : newVal)}" ${isNewSelected ? 'selected' : ''}>+ Buat Kolom Baru "${escapeHtml(formatValueCase(m.label))}"</option>
+            <option value="skip" ${m.target === 'skip' ? 'selected' : ''}>— Lewati (Jangan masukkan)</option>
+          </optgroup>
+        `;
+      };
+
+      const targetBadgeLabel = (target) => {
+        if (target === 'skip') return 'Lewati';
+        if (target.startsWith('col:')) {
+          const cid = target.slice(4);
+          const col = sh.columns.find(c => c.id === cid);
+          return col ? col.label : 'Kolom';
+        }
+        if (target.startsWith('new:')) {
+          const parts = target.split(':');
+          return parts[1] || 'Baru';
+        }
+        return target;
+      };
+
+      previewEl.innerHTML = `
+        <!-- Ringkasan File -->
+        <div class="p-3 rounded-xl bg-sheets-greenLight/50 border border-green-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-sheets-greenDark truncate">📄 ${escapeHtml(st.fileName)}</div>
+            <div class="text-[11px] text-gray-600 mt-0.5">
+              <b>${totalRows}</b> baris data • <b>${totalSubs}</b> Sub terdeteksi • <b>${mappedCount}/${st.mappings.length}</b> kolom dipetakan
+            </div>
+          </div>
+          ${st.sheets.length > 1 ? `
+            <select onchange="onSheetImportScopeChange(this.value)" class="text-xs font-semibold bg-white border border-green-300 text-sheets-greenDark rounded-lg px-2 py-1 outline-none">
+              <option value="all" ${st.selectedSheetIdx === 'all' ? 'selected' : ''}>Semua Sheet (${st.sheets.length} tab)</option>
+              ${st.sheets.map((ps, idx) => `<option value="${idx}" ${String(st.selectedSheetIdx) === String(idx) ? 'selected' : ''}>Sheet: ${escapeHtml(ps.name)}</option>`).join('')}
+            </select>
+          ` : ''}
+        </div>
+
+        <!-- Pemilahan Kolom Otomatis Berdasarkan Label -->
+        <div>
+          <div class="text-xs font-bold text-gray-700 mb-1.5 flex items-center justify-between">
+            <span>Pemilahan Kolom Otomatis (Berdasarkan Label)</span>
+            <span class="text-[10.5px] font-normal text-gray-500">Bisa diubah jika perlu</span>
+          </div>
+          <div class="max-h-44 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-xl bg-white">
+            ${st.mappings.map((m, idx) => `
+              <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-semibold text-[11px] truncate max-w-[140px]" title="${escapeHtml(m.label)}">${escapeHtml(m.label)}</span>
+                  <span class="text-gray-400 shrink-0">→</span>
+                </div>
+                <select onchange="updateSheetImportMapping(${idx}, this.value)" class="text-[11.5px] font-medium border rounded-lg px-2 py-1 outline-none max-w-[205px] truncate ${
+                  m.target === 'skip'
+                    ? 'bg-gray-50 border-gray-200 text-gray-400'
+                    : m.target.startsWith('new:')
+                      ? 'bg-blue-50 border-blue-200 text-sheets-blue'
+                      : 'bg-emerald-50 border-emerald-200 text-sheets-greenDark'
+                }">
+                  ${getMappingOptionsHtml(m)}
+                </select>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Pratinjau 3 Baris Data -->
+        ${sampleRows.length > 0 && activeMappings.length > 0 ? `
+          <div>
+            <div class="text-[11px] font-semibold text-gray-500 mb-1">Pratinjau Hasil Pilah (3 baris pertama):</div>
+            <div class="overflow-x-auto border border-gray-200 rounded-xl">
+              <table class="w-full text-[11px] border-collapse">
+                <thead class="bg-gray-50 text-gray-700 border-b border-gray-200">
+                  <tr>
+                    ${activeMappings.map(m => `<th class="px-2 py-1.5 text-left font-bold whitespace-nowrap">${escapeHtml(targetBadgeLabel(m.target))}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 bg-white">
+                  ${sampleRows.map(sr => `
+                    <tr>
+                      ${activeMappings.map(m => `<td class="px-2 py-1 text-gray-700 whitespace-nowrap max-w-[160px] truncate">${escapeHtml(formatValueCase(sr.data[m.key] || ''))}</td>`).join('')}
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Pengaturan Pemasukan -->
+        <div class="bg-gray-50 p-3 rounded-xl border border-gray-200 space-y-2 text-xs">
+          <div class="font-semibold text-gray-700">Tujuan Pemasukan:</div>
+          <div class="flex flex-wrap gap-3">
+            ${st.selectedSheetIdx !== 'all' ? `
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="sheet-import-mode" value="append" ${st.targetMode === 'append' ? 'checked' : ''} onchange="sheetImportState.targetMode='append'" class="accent-sheets-green" />
+                <span>Tambah ke Tab Aktif</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="sheet-import-mode" value="replace" ${st.targetMode === 'replace' ? 'checked' : ''} onchange="sheetImportState.targetMode='replace'" class="accent-sheets-green" />
+                <span>Ganti Isi Tab Aktif</span>
+              </label>
+            ` : ''}
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" name="sheet-import-mode" value="new_tabs" ${st.targetMode === 'new_tabs' ? 'checked' : ''} onchange="sheetImportState.targetMode='new_tabs'" class="accent-sheets-green" />
+              <span>${st.selectedSheetIdx === 'all' ? `Buat ${st.sheets.length} Tab Baru` : 'Buat Tab Baru'}</span>
+            </label>
+          </div>
+          <label class="flex items-center gap-2 pt-1 border-t border-gray-200/80 cursor-pointer text-[11.5px] text-gray-700">
+            <input type="checkbox" ${st.autoFillDb ? 'checked' : ''} onchange="sheetImportState.autoFillDb = this.checked" class="accent-sheets-green" />
+            <span>Hubungkan & lengkapi kolom kosong otomatis dari <b>Database Pers UNHAN RI</b></span>
+          </label>
+        </div>
+      `;
+    }
+
+    function executeSheetImport() {
+      const st = sheetImportState;
+      if (!st) return;
+
+      const wb = getActiveWorkbook();
+      const activeSh = getActiveSheet();
+      if (!wb || !activeSh) return;
+
+      const activeSheets = st.selectedSheetIdx === 'all'
+        ? st.sheets
+        : [st.sheets[Number(st.selectedSheetIdx)]].filter(Boolean);
+
+      const usedMappings = st.mappings.filter(m => m.target !== 'skip');
+      if (usedMappings.length === 0) {
+        showToast('Pilih minimal 1 kolom untuk diimpor.', 'warning');
+        return;
+      }
+
+      // Helper untuk memastikan kolom target tersedia di sheet tujuan dan mengembalikan peta headerKey -> colId
+      const ensureColumnsForSheet = (targetSheet) => {
+        const keyToColId = new Map();
+        const newColCache = new Map();
+
+        usedMappings.forEach(m => {
+          if (m.target.startsWith('col:')) {
+            const origColId = m.target.slice(4);
+            const origCol = activeSh.columns.find(c => c.id === origColId);
+            let targetCol = targetSheet.columns.find(c => c.id === origColId);
+            if (!targetCol && origCol) {
+              targetCol = targetSheet.columns.find(c => c.label.toUpperCase() === origCol.label.toUpperCase());
+            }
+            if (!targetCol && origCol) {
+              targetCol = { ...origCol, id: uid('c') };
+              targetSheet.columns.push(targetCol);
+              targetSheet.sections.forEach(sec => sec.rows.forEach(r => { r.cells[targetCol.id] = ''; }));
+            }
+            if (targetCol) keyToColId.set(m.key, targetCol.id);
+          } else if (m.target.startsWith('new:')) {
+            const parts = m.target.split(':');
+            const newLabel = formatValueCase(parts[1] || m.label);
+            const dbKey = parts[2] || '';
+            const cacheKey = newLabel.toUpperCase();
+            if (newColCache.has(cacheKey)) {
+              keyToColId.set(m.key, newColCache.get(cacheKey));
+              return;
+            }
+            let existing = targetSheet.columns.find(c => c.label.toUpperCase() === cacheKey);
+            if (!existing) {
+              existing = { id: uid('c'), label: newLabel, dbKey, width: 135, align: dbKey === 'nama' ? 'left' : 'center' };
+              targetSheet.columns.push(existing);
+              targetSheet.sections.forEach(sec => sec.rows.forEach(r => { r.cells[existing.id] = ''; }));
+            }
+            newColCache.set(cacheKey, existing.id);
+            keyToColId.set(m.key, existing.id);
+          }
+        });
+        return keyToColId;
+      };
+
+      const buildRowFromImportedData = (rawRow, targetSheet, keyToColId) => {
+        const row = createEmptyRowObject(targetSheet);
+        let namaVal = '', nimVal = '';
+
+        keyToColId.forEach((colId, hKey) => {
+          const val = rawRow[hKey];
+          if (val !== undefined && String(val).trim() !== '') {
+            const colObj = targetSheet.columns.find(c => c.id === colId);
+            let finalVal = String(val).trim();
+            if (colObj && (colObj.dbKey === 'jk' || classifyImportHeaderCanonical(colObj.label) === 'jk')) {
+              finalVal = normalizeGender(finalVal);
+            }
+            row.cells[colId] = formatValueCase(finalVal);
+            if (colObj?.dbKey === 'nama') namaVal = finalVal;
+            if (colObj?.dbKey === 'nim') nimVal = finalVal;
+          }
+        });
+
+        // Hubungkan otomatis ke Database Master (dan lengkapi kolom kosong jika diaktifkan)
+        const matchedDb = findDatabasePersonForImportedRow(namaVal, nimVal);
+        if (matchedDb) {
+          row.personId = matchedDb.id;
+          if (st.autoFillDb) {
+            targetSheet.columns.forEach(col => {
+              if (col.dbKey && matchedDb[col.dbKey] !== undefined && String(row.cells[col.id] || '').trim() === '') {
+                const dbVal = col.dbKey === 'jk' ? normalizeGender(matchedDb[col.dbKey]) : matchedDb[col.dbKey];
+                row.cells[col.id] = formatValueCase(dbVal);
+              }
+            });
+          }
+        }
+        return row;
+      };
+
+      let totalImportedRows = 0;
+      let totalCreatedTabs = 0;
+
+      if (st.targetMode === 'new_tabs') {
+        activeSheets.forEach(ps => {
+          const baseCols = activeSh.columns.map(c => ({ ...c }));
+          const newSheet = {
+            id: uid('sh'),
+            tabName: (ps.name || 'IMPORT').toUpperCase(),
+            eventDate: activeSh.eventDate || wb.eventDate || '',
+            columns: baseCols,
+            sections: []
+          };
+          const keyToColId = ensureColumnsForSheet(newSheet);
+
+          ps.sections.forEach(impSec => {
+            const rows = impSec.rows.map(r => buildRowFromImportedData(r, newSheet, keyToColId));
+            totalImportedRows += rows.length;
+            rows.push(createEmptyRowObject(newSheet));
+            newSheet.sections.push({
+              id: uid('sec'),
+              title: formatValueCase(impSec.title || ''),
+              rows
+            });
+          });
+
+          if (newSheet.sections.length === 0) {
+            newSheet.sections.push({ id: uid('sec'), title: '', rows: [createEmptyRowObject(newSheet)] });
+          }
+
+          wb.sheets.push(newSheet);
+          ui.activeSheetId = newSheet.id;
+          ui.activeSectionId = newSheet.sections[0].id;
+          totalCreatedTabs++;
+        });
+      } else {
+        const ps = activeSheets[0];
+        const keyToColId = ensureColumnsForSheet(activeSh);
+
+        if (st.targetMode === 'replace') {
+          activeSh.sections = [];
+        }
+
+        ps.sections.forEach(impSec => {
+          const newRows = impSec.rows.map(r => buildRowFromImportedData(r, activeSh, keyToColId));
+          if (newRows.length === 0) return;
+          totalImportedRows += newRows.length;
+
+          const impTitle = formatValueCase(impSec.title || '');
+          let destSec = null;
+
+          if (st.targetMode === 'append') {
+            if (impTitle) {
+              destSec = activeSh.sections.find(s => s.title.toUpperCase() === impTitle.toUpperCase());
+              if (!destSec && activeSh.sections.length === 1 && !activeSh.sections[0].title && !activeSh.sections[0].rows.some(isRowHasContent)) {
+                activeSh.sections[0].title = impTitle;
+                destSec = activeSh.sections[0];
+              }
+            } else {
+              destSec = getActiveSection() || activeSh.sections[0];
+            }
+          }
+
+          if (!destSec) {
+            destSec = { id: uid('sec'), title: impTitle, rows: [] };
+            activeSh.sections.push(destSec);
+          }
+
+          const existingFilled = destSec.rows.filter(isRowHasContent);
+          destSec.rows = [...existingFilled, ...newRows, createEmptyRowObject(activeSh)];
+          ui.activeSectionId = destSec.id;
+        });
+
+        if (activeSh.sections.length === 0) {
+          activeSh.sections.push({ id: uid('sec'), title: '', rows: [createEmptyRowObject(activeSh)] });
+          ui.activeSectionId = activeSh.sections[0].id;
+        }
+      }
+
+      wb.updatedAt = Date.now();
+      sheetImportState = null;
+      persistState();
+      closeModal();
+      renderEditorAll();
+
+      if (totalCreatedTabs > 0) {
+        showToast(`Berhasil mengimpor ${totalImportedRows} baris ke ${totalCreatedTabs} tab baru!`, 'success');
+      } else {
+        showToast(`Berhasil mengimpor ${totalImportedRows} baris & memilah kolom otomatis!`, 'success');
       }
     }
 
