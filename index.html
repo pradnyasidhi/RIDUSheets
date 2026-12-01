@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>RIDUSheets — Sistem Pendataan Personalia UNHAN RI</title>
 
   <!-- Tailwind CSS -->
@@ -52,11 +52,49 @@
       font-family: 'Google Sans', 'Google Sans Text', 'Plus Jakarta Sans', 'Roboto', system-ui, sans-serif;
     }
 
+    html, body {
+      touch-action: manipulation;
+      overscroll-behavior: none;
+      -webkit-text-size-adjust: 100%;
+    }
+
     body {
       background-color: #ffffff;
       color: #202124;
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
+    }
+
+    #sheet-scroll-container {
+      touch-action: pan-x pan-y;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    #autocomplete-list {
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* Anti auto-zoom iOS Safari saat tap/ketik di kolom input pada HP */
+    @media (max-width: 767px) {
+      input[type="text"],
+      input[type="search"],
+      input[type="date"],
+      input[type="month"],
+      select,
+      textarea,
+      .sheet-cell-input,
+      .Sub-title-input,
+      .black-header-input,
+      .db-master-input {
+        font-size: 16px !important;
+      }
+      .sheet-cell-input {
+        min-height: 36px;
+        padding: 5px 6px;
+      }
     }
 
     /* Scrollbar tipis ala Google Workspace */
@@ -106,17 +144,17 @@
       padding: 0;
     }
 
-    /* Baris Judul Subbab (PERANGKAT, KORSIK, dll.) */
-    .subbab-banner-td {
+    /* Baris Judul Sub (PERANGKAT, KORSIK, dll.) */
+    .Sub-banner-td {
       border: 1px solid #e0e0e0;
       border-bottom: 1.5px solid #111111;
       background-color: #ffffff;
       padding: 0;
     }
-    .subbab-banner-active {
+    .Sub-banner-active {
       background-color: #f0f9f2;
     }
-    .subbab-title-input {
+    .Sub-title-input {
       width: 100%;
       text-align: center;
       font-size: 13px;
@@ -198,6 +236,16 @@
     }
     .holding-card {
       animation: holdPulse 0.45s ease-in-out;
+    }
+
+    /* Split Pane Desktop-only flex-basis (agar di HP selalu full layar) */
+    @media (min-width: 768px) {
+      #left-editor-shell {
+        flex-basis: var(--left-pane-basis, 60%);
+      }
+      #right-pane {
+        flex-basis: var(--right-pane-basis, 40%);
+      }
     }
 
     /* Resizer Handle Desktop */
@@ -409,6 +457,10 @@
         </div>
         <button onclick="openPersonModal(null)" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark transition whitespace-nowrap">+ Personel</button>
         <button onclick="openAddDbLabelModal()" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-sheets-blue hover:bg-blue-100 transition whitespace-nowrap">+ Label Kolom</button>
+        <button onclick="openRefreshDatabaseModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition whitespace-nowrap" title="Force Restart / Sinkronkan Database dari GitHub atau Device Lain">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span>Refresh</span>
+        </button>
         <button onclick="openUploadModal()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition whitespace-nowrap" title="Ganti / Import 1 File Database Master (Excel / CSV)">Ganti File Master</button>
         <button onclick="exportDatabaseToExcel()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-sheets-greenLight text-sheets-greenDark hover:bg-green-200/70 transition whitespace-nowrap" title="Unduh Database Master ke Excel">Export DB (.xlsx)</button>
       </div>
@@ -496,7 +548,7 @@
             <tr>
               <th class="py-2.5 px-3 text-center w-10 whitespace-nowrap">No</th>
               <th class="py-2.5 px-3 text-left whitespace-nowrap">Nama & NIM</th>
-              <th class="py-2.5 px-3 text-left whitespace-nowrap">Identitas (Prodi / Cohort / L/P)</th>
+              <th class="py-2.5 px-3 text-left whitespace-nowrap">Identitas (Prodi / Cohort / Jenis Kelamin)</th>
               <th class="py-2.5 px-3 text-center whitespace-nowrap">Jumlah Tugas</th>
               <th class="py-2.5 px-3 text-left whitespace-nowrap">Riwayat Kegiatan yang Pernah Diikuti</th>
             </tr>
@@ -540,7 +592,7 @@
   <div id="editor-view" class="hidden flex-1 min-h-0 flex-col md:flex-row overflow-hidden bg-sheets-surface">
 
     <!-- ==================== SISI KIRI: HEADER + TOOLBAR + TABEL + TABS ==================== -->
-    <div id="left-editor-shell" class="flex-1 flex flex-col min-w-0 h-full overflow-hidden" style="flex-basis: 60%;">
+    <div id="left-editor-shell" class="flex-1 flex flex-col min-w-0 min-h-0 md:h-full overflow-hidden">
 
       <!-- TOP HEADER EDITOR (JUDUL MEMANJANG PENUH, MENU MENYESUAIKAN, BERSIH TANPA CLOUD BUTTON) -->
       <header class="no-print bg-sheets-surface border-b border-sheets-border px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
@@ -599,7 +651,7 @@
                 <span class="w-6 h-6 rounded bg-green-100 text-green-700 flex items-center justify-center text-xs font-bold shrink-0">X</span>
                 <div class="min-w-0">
                   <div class="font-medium">Export Tab Ini ke Excel (.xlsx)</div>
-                  <div class="text-[11px] text-gray-500">Subbab, garis hitam & nomor rapi</div>
+                  <div class="text-[11px] text-gray-500">Sub, garis hitam & nomor rapi</div>
                 </div>
               </button>
               <button onclick="exportWorkbookToExcel(); toggleExportMenu(false);" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm text-gray-700 hover:bg-sheets-greenLight hover:text-sheets-greenDark flex items-center gap-2.5">
@@ -621,7 +673,7 @@
                 <svg class="w-4 h-4 text-gray-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                 <div class="min-w-0">
                   <div class="font-medium">Salin Tabel untuk Paste G-Sheets</div>
-                  <div class="text-[11px] text-gray-500">Ikut garis tabel, bold & subbab</div>
+                  <div class="text-[11px] text-gray-500">Ikut garis tabel, bold & Sub</div>
                 </div>
               </button>
             </div>
@@ -633,7 +685,7 @@
             class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white hover:from-blue-700 hover:to-sky-600 transition shadow-xs whitespace-nowrap shrink-0"
             title="Berikan list nama pendek atau instruksi bebas, AI otomatis mencari & memasukkan ke tabel"
           >
-            <span>✨ AI Input</span>
+            <span>✨ RIDU Intelligence </span>
           </button>
         </div>
 
@@ -660,7 +712,7 @@
 
           <button onclick="openAddSectionModal()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-sheets-greenDark border border-green-200 hover:bg-sheets-greenLight whitespace-nowrap shadow-xs transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-            Subbab
+            Sub
           </button>
 
           <button onclick="addEmptyRowToActiveSection(true)" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium text-gray-700 hover:bg-gray-200/80 whitespace-nowrap transition">
@@ -709,7 +761,7 @@
         </button>
       </div>
 
-      <!-- PETAK KIRI: LEMBAR TABEL SUBBAB BERGARIS HITAM -->
+      <!-- PETAK KIRI: LEMBAR TABEL Sub BERGARIS HITAM -->
       <section id="left-pane" class="flex-1 flex flex-col bg-white overflow-hidden min-w-0 min-h-0">
 
         <!-- Banner Peringatan Konflik Jadwal -->
@@ -723,7 +775,7 @@
           </button>
         </div>
 
-        <!-- Bar Ringkasan Tab & Target Subbab Aktif -->
+        <!-- Bar Ringkasan Tab & Target Sub Aktif -->
         <div class="no-print px-3 py-1.5 bg-gray-50/80 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
           <div class="flex items-center gap-2 min-w-0">
             <span class="font-bold text-gray-800 uppercase tracking-wide truncate" id="active-tab-heading">-</span>
@@ -732,7 +784,7 @@
             <span class="text-gray-400 hidden sm:inline" id="sheet-gender-summary">(L: 0 • P: 0)</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <span class="text-[11px] text-gray-500">Subbab aktif:</span>
+            <span class="text-[11px] text-gray-500">Sub aktif:</span>
             <select id="active-section-select" onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white border border-sheets-green/60 text-sheets-greenDark rounded-md px-2 py-0.5 outline-none max-w-[155px] truncate"></select>
           </div>
         </div>
@@ -744,14 +796,14 @@
             <tbody id="sheet-tbody"></tbody>
           </table>
 
-          <!-- Footer Tambah Subbab Cepat -->
+          <!-- Footer Tambah Sub Cepat -->
           <div class="no-print p-3 bg-sheets-surface border-t border-gray-200 flex flex-wrap items-center gap-2">
             <button
               onclick="openAddSectionModal()"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sheets-greenLight text-sheets-greenDark border border-green-300 hover:bg-green-200/70 transition"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-              Tambah Subbab Baru
+              Tambah Sub Baru
             </button>
             <button
               onclick="addEmptyRowToActiveSection(true)"
@@ -789,7 +841,7 @@
     <div id="split-resizer" class="no-print hidden md:block split-resizer shrink-0 h-full" title="Geser untuk mengatur lebar panel"></div>
 
     <!-- ==================== SISI KANAN FULL SELAYAR: DATABASE PERS UNHAN RI ==================== -->
-    <aside id="right-pane" class="no-print hidden md:flex flex-col bg-sheets-surface border-l border-sheets-border overflow-hidden min-w-0 min-h-0 md:h-full flex-1 md:flex-none" style="flex-basis: 40%;">
+    <aside id="right-pane" class="no-print hidden md:flex flex-col bg-sheets-surface md:border-l border-sheets-border overflow-hidden min-w-0 min-h-0 flex-1 md:flex-none md:h-full w-full md:w-auto">
       <!-- Header Database Kompak agar Daftar Personel Sangat Lega -->
       <div class="px-3 py-2.5 bg-white border-b border-sheets-border shrink-0">
         <div class="flex items-center justify-between gap-2 mb-2">
@@ -857,7 +909,7 @@
       <div id="selection-toolbar" class="px-3 py-1.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2 shrink-0 text-[11.5px]">
         <div class="flex items-center gap-1.5 text-gray-600 min-w-0">
           <span class="inline-block w-2 h-2 rounded-full bg-sheets-blue shrink-0"></span>
-          <span class="truncate">Klik <b>+</b> (1 org) atau <b>tahan (hold)</b> pilih banyak</span>
+          <span class="truncate">Klik <b>+</b> atau <b>tahan</b> untuk pilih banyak</span>
         </div>
         <button onclick="toggleMultiSelectMode()" id="btn-multi-toggle" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white border border-gray-300 text-gray-700 hover:border-sheets-blue hover:text-sheets-blue transition">
           Pilih Banyak
@@ -876,7 +928,7 @@
           id="btn-insert-selected"
           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark shadow-sm transition disabled:opacity-50"
         >
-          Masukkan ke Subbab
+          Masukkan ke Sub
         </button>
       </div>
 
@@ -893,16 +945,19 @@
 
   <!-- ==================== WATERMARK ==================== -->
   <div class="no-print shrink-0 py-1 text-center text-[10px] tracking-[0.18em] text-gray-400/50 bg-white/90 border-t border-gray-100 select-none pointer-events-none">
-    NI KOMANG PRADNYA 2026
+    NI KOMANG PRADNYA © 2026
   </div>
 
   <!-- ==================== FLOATING AUTOCOMPLETE POPOVER ==================== -->
-  <div id="autocomplete-popover" class="hidden fixed bg-white rounded-xl shadow-2xl border border-gray-200 w-[min(384px,calc(100vw-16px))] max-h-72 sm:max-h-80 overflow-y-auto z-50">
-    <div class="px-3 py-1.5 bg-sheets-surface border-b border-gray-100 flex items-center justify-between text-[11px] text-gray-500 sticky top-0 z-10">
+  <div id="autocomplete-popover" onmousedown="event.preventDefault()" class="hidden fixed flex-col bg-white rounded-xl shadow-2xl border border-gray-200 w-[min(384px,calc(100vw-16px))] overflow-hidden z-50">
+    <div class="px-3 py-1.5 bg-sheets-surface border-b border-gray-100 flex items-center justify-between gap-2 text-[11px] text-gray-500 shrink-0">
       <span>Saran Database Pers (<b id="autocomplete-count" class="text-sheets-green">0</b> cocok)</span>
-      <span class="text-[10px] text-sheets-blue font-medium whitespace-nowrap">Klik langsung isi • Enter</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="hidden sm:inline text-[10px] text-sheets-blue font-medium whitespace-nowrap">Klik langsung isi • Enter</span>
+        <button type="button" onclick="hideAutocomplete()" class="w-5 h-5 rounded-full hover:bg-gray-200 text-gray-500 flex items-center justify-center text-xs font-bold" title="Tutup saran">×</button>
+      </div>
     </div>
-    <div id="autocomplete-list" class="divide-y divide-gray-100"></div>
+    <div id="autocomplete-list" class="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-100"></div>
   </div>
 
   <!-- ==================== TOAST NOTIFICATION ==================== -->
@@ -968,9 +1023,7 @@
           { key: 'pangkat', label: 'Pangkat', locked: false },
           { key: 'prodi', label: 'Prodi', locked: false },
           { key: 'cohort', label: 'Cohort', locked: false },
-          { key: 'jk', label: 'L/P', locked: false },
-          { key: 'telepon', label: 'No. HP', locked: false },
-          { key: 'asal', label: 'Asal Daerah', locked: false }
+          { key: 'jk', label: 'L/P', locked: false }
         ],
         database: [],
         workbooks: [],
@@ -1006,7 +1059,7 @@
       multiSelectMode: false,
       selectedPersonIds: new Set(),
       activeCell: { sectionId: null, rowId: null, colId: null },
-      autocomplete: { visible: false, items: [], highlightedIndex: 0, sectionId: null, rowId: null, colId: null },
+      autocomplete: { visible: false, items: [], highlightedIndex: 0, sectionId: null, rowId: null, colId: null, anchorEl: null },
       mobileTab: 'left',
       rightPaneVisibleDesktop: true,
       analytics: { personHistory: new Map(), conflictsByDate: new Map(), conflictsBySheet: new Map(), conflictsByWorkbook: new Map(), allConflictPairs: [], totalConflictCount: 0 },
@@ -2107,7 +2160,7 @@
     }
 
     /* =========================================================================
-       5. RENDER EDITOR KIRI (SUBBAB, NO URUT LANJUT, NO ULANG & TANDA GANDA)
+       5. RENDER EDITOR KIRI (Sub, NO URUT LANJUT, NO ULANG & TANDA GANDA)
        ========================================================================= */
     function autoSizeWorkbookTitleInput() {
       const input = document.getElementById('workbook-name-input');
@@ -2140,10 +2193,10 @@
       document.getElementById('uppercase-status').textContent = appData.uppercaseMode ? 'ON' : 'OFF';
       document.getElementById('uppercase-status').className = appData.uppercaseMode ? 'font-semibold text-sheets-green' : 'font-semibold text-gray-400';
 
-      // Dropdown Subbab Aktif
+      // Dropdown Sub Aktif
       const secSel = document.getElementById('active-section-select');
       secSel.innerHTML = sh.sections.map((sec, idx) =>
-        `<option value="${sec.id}" ${sec.id === ui.activeSectionId ? 'selected' : ''}>${escapeHtml(sec.title || `Subbab ${idx + 1}`)}</option>`
+        `<option value="${sec.id}" ${sec.id === ui.activeSectionId ? 'selected' : ''}>${escapeHtml(sec.title || `Sub ${idx + 1}`)}</option>`
       ).join('');
 
       // Hitung frekuensi personel di tab ini untuk mendeteksi nama GANDA (boleh double, diberi peringatan)
@@ -2181,34 +2234,34 @@
       </th></tr>`;
       thead.innerHTML = letterRow;
 
-      // TBODY: Render tiap Subbab (Banner Subbab + Header Bergaris Hitam + Baris Data)
+      // TBODY: Render tiap Sub (Banner Sub + Header Bergaris Hitam + Baris Data)
       const tbody = document.getElementById('sheet-tbody');
       let bodyHtml = '';
       let visualRowIndex = 1;
-      let globalNoUrut = 0; // NO URUT keseluruhan lanjut terus di seluruh subbab dalam 1 tab!
+      let globalNoUrut = 0; // NO URUT keseluruhan lanjut terus di seluruh Sub dalam 1 tab!
       let countL = 0, countP = 0;
       const jkCol = sh.columns.find(c => c.dbKey === 'jk' || c.label.toUpperCase().includes('L/P') || c.label.toUpperCase() === 'JK');
 
       sh.sections.forEach((sec, sIdx) => {
         const isSecActive = sec.id === ui.activeSectionId;
 
-        // 1) Baris Judul Subbab (PERANGKAT, KORSIK, dll.)
+        // 1) Baris Judul Sub (PERANGKAT, KORSIK, dll.)
         bodyHtml += `
           <tr onclick="setActiveSection('${sec.id}')">
             <td class="sheet-row-num">${visualRowIndex++}</td>
-            <td colspan="${totalDataCols}" class="subbab-banner-td ${isSecActive ? 'subbab-banner-active' : ''}">
+            <td colspan="${totalDataCols}" class="Sub-banner-td ${isSecActive ? 'Sub-banner-active' : ''}">
               <div class="relative flex items-center">
                 ${isSecActive ? '<span class="no-print absolute left-2 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sheets-green text-white">AKTIF</span>' : ''}
                 <input
                   type="text"
                   value="${escapeHtml(sec.title)}"
-                  placeholder="NAMA SUBBAB"
+                  placeholder="NAMA SUB"
                   onchange="updateSectionTitle('${sec.id}', this.value)"
-                  class="subbab-title-input ${appData.uppercaseMode ? 'uppercase' : ''}"
+                  class="Sub-title-input ${appData.uppercaseMode ? 'uppercase' : ''}"
                 />
                 <div class="no-print absolute right-1.5 flex items-center gap-1">
-                  <button onclick="event.stopPropagation(); addEmptyRowToSection('${sec.id}', true)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-gray-300 text-sheets-greenDark hover:bg-sheets-greenLight" title="Tambah baris di subbab ini">+ Baris</button>
-                  ${sh.sections.length > 1 ? `<button onclick="event.stopPropagation(); deleteSection('${sec.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-gray-400 hover:text-red-600 hover:bg-red-50" title="Hapus subbab ini">×</button>` : ''}
+                  <button onclick="event.stopPropagation(); addEmptyRowToSection('${sec.id}', true)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-gray-300 text-sheets-greenDark hover:bg-sheets-greenLight" title="Tambah baris di Sub ini">+ Baris</button>
+                  ${sh.sections.length > 1 ? `<button onclick="event.stopPropagation(); deleteSection('${sec.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-gray-400 hover:text-red-600 hover:bg-red-50" title="Hapus Sub ini">×</button>` : ''}
                 </div>
               </div>
             </td>
@@ -2239,7 +2292,7 @@
         bodyHtml += `<td class="no-print border border-gray-200 bg-gray-50 text-center text-[10px] text-gray-400">Aksi</td>`;
         bodyHtml += `</tr>`;
 
-        // 3) Baris-baris Data di Subbab ini (NO mengulang dari 1, NO URUT berlanjut!)
+        // 3) Baris-baris Data di Sub ini (NO mengulang dari 1, NO URUT berlanjut!)
         let sectionLocalNo = 0;
         sec.rows.forEach((row) => {
           const filled = isRowHasContent(row);
@@ -2355,15 +2408,19 @@
       const row = sec ? sec.rows.find(r => r.id === rowId) : null;
       if (!row) return;
 
+      if (!row.cells) row.cells = {};
       row.cells[colId] = inputEl.value;
       document.getElementById('formula-bar-input').value = inputEl.value;
       if (!isRowHasContent(row)) row.personId = null;
 
-      persistState(false, { debouncedUndo: true });
-
       const col = sh.columns.find(c => c.id === colId);
       const query = inputEl.value.trim();
-      if (col && col.dbKey && query.length >= 1) {
+      const isSearchingAutoFill = Boolean(col && col.dbKey && query.length >= 1);
+
+      // Tunda push Cloud selama popover saran sedang dipakai agar tidak memicu echo/reset
+      persistState(isSearchingAutoFill, { debouncedUndo: true });
+
+      if (isSearchingAutoFill) {
         showAutocomplete(inputEl, secId, rowId, colId, query, col.dbKey);
       } else {
         hideAutocomplete();
@@ -2402,25 +2459,186 @@
       scored.sort((a, b) => b.score - a.score || a.p.nama.localeCompare(b.p.nama));
       const matches = scored.map(x => x.p);
 
-      ui.autocomplete = { visible: true, items: matches, highlightedIndex: 0, sectionId: secId, rowId, colId };
+      ui.autocomplete = { visible: true, items: matches, highlightedIndex: 0, sectionId: secId, rowId, colId, anchorEl: inputEl };
       const popover = document.getElementById('autocomplete-popover');
+      const listEl = document.getElementById('autocomplete-list');
       document.getElementById('autocomplete-count').textContent = matches.length;
 
-      const rect = inputEl.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
+      renderAutocompleteList();
+      if (listEl) listEl.scrollTop = 0;
 
-      popover.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 392))}px`;
-      if (spaceBelow < 260 && rect.top > 260) {
-        popover.style.top = 'auto';
-        popover.style.bottom = `${window.innerHeight - rect.top + 4}px`;
-      } else {
-        popover.style.bottom = 'auto';
-        popover.style.top = `${rect.bottom + 4}px`;
+      popover.classList.remove('hidden');
+      popover.classList.add('flex');
+      positionAutocomplete(true);
+    }
+
+    // Posisikan popover saran secara presisi di bawah/atas sel aktif agar TIDAK menutupi teks yang sedang diketik
+    function positionAutocomplete(allowScrollAdjust = false) {
+      if (!ui.autocomplete.visible) return;
+      const popover = document.getElementById('autocomplete-popover');
+      const inputEl = ui.autocomplete.anchorEl;
+      if (!popover || !inputEl || !document.body.contains(inputEl)) {
+        hideAutocomplete();
+        return;
       }
 
-      renderAutocompleteList();
-      popover.classList.remove('hidden');
+      const vv = window.visualViewport;
+      const vvTop = vv ? vv.offsetTop : 0;
+      const vvLeft = vv ? vv.offsetLeft : 0;
+      const vvWidth = vv ? vv.width : window.innerWidth;
+      const vvHeight = vv ? vv.height : window.innerHeight;
+      const gap = 8;
+
+      let rect = inputEl.getBoundingClientRect();
+      const scrollContainer = document.getElementById('sheet-scroll-container');
+
+      // Jika di layar HP/keyboard ruang atas & bawah sempit, geser sel sedikit ke atas dalam kontainer tabel agar ruang bawah lega
+      if (allowScrollAdjust && scrollContainer) {
+        const scRect = scrollContainer.getBoundingClientRect();
+        const spaceBelowCheck = (vvTop + vvHeight - 8) - (rect.bottom + gap);
+        const spaceAboveCheck = (rect.top - gap) - (vvTop + 8);
+        if (spaceBelowCheck < 150 && spaceAboveCheck < 150) {
+          const desiredTop = Math.max(scRect.top + 28, vvTop + 12);
+          const delta = rect.top - desiredTop;
+          if (delta > 12) {
+            scrollContainer.scrollTop += delta;
+            rect = inputEl.getBoundingClientRect();
+          }
+        }
+      }
+
+      // Sembunyikan jika sel digulir keluar dari area pandang tabel
+      if (scrollContainer && !allowScrollAdjust) {
+        const scRect = scrollContainer.getBoundingClientRect();
+        if (rect.bottom < scRect.top || rect.top > scRect.bottom) {
+          hideAutocomplete();
+          return;
+        }
+      }
+
+      const spaceBelow = Math.floor((vvTop + vvHeight - 8) - (rect.bottom + gap));
+      const spaceAbove = Math.floor((rect.top - gap) - (vvTop + 8));
+
+      const popWidth = Math.min(384, Math.max(240, vvWidth - 16));
+      const left = Math.max(vvLeft + 8, Math.min(rect.left, vvLeft + vvWidth - popWidth - 8));
+      popover.style.width = `${popWidth}px`;
+      popover.style.left = `${left}px`;
+      popover.style.bottom = 'auto';
+
+      const maxCap = window.innerWidth < 768 ? 220 : 288;
+
+      if (spaceBelow >= 135 || spaceBelow >= spaceAbove) {
+        // Letakkan tepat di BAWAH baris yang diketik (tidak pernah menimpa sel)
+        const maxH = Math.max(84, Math.min(maxCap, spaceBelow));
+        popover.style.maxHeight = `${maxH}px`;
+        popover.style.top = `${Math.round(rect.bottom + gap)}px`;
+      } else {
+        // Letakkan tepat di ATAS baris yang diketik (tepi bawah popover selalu <= rect.top - gap)
+        const maxH = Math.max(84, Math.min(maxCap, spaceAbove));
+        popover.style.maxHeight = `${maxH}px`;
+        const measuredH = Math.min(popover.scrollHeight || maxH, maxH);
+        const topPos = Math.max(vvTop + 8, Math.round(rect.top - gap - measuredH));
+        popover.style.top = `${topPos}px`;
+      }
     }
+
+    // Pelindung sentuhan & scroll agar saat scroll daftar saran di HP tidak gampang kepencet
+    const acScrollGuard = {
+      startX: 0,
+      startY: 0,
+      startScrollTop: 0,
+      startTime: 0,
+      moved: false,
+      lastScrollAt: 0,
+      touchActive: false,
+      touchClearTimer: null
+    };
+
+    function handleAcTouchStart(e) {
+      const listEl = document.getElementById('autocomplete-list');
+      const t = e.touches && e.touches[0];
+      acScrollGuard.touchActive = true;
+      clearTimeout(acScrollGuard.touchClearTimer);
+      acScrollGuard.startTime = Date.now();
+      acScrollGuard.startScrollTop = listEl ? listEl.scrollTop : 0;
+
+      // Jika menyentuh saat daftar masih/baru saja bergulir (momentum scroll), anggap sebagai rem scroll, BUKAN pilih nama
+      if (Date.now() - acScrollGuard.lastScrollAt < 380) {
+        acScrollGuard.moved = true;
+        return;
+      }
+      acScrollGuard.moved = false;
+      if (t) {
+        acScrollGuard.startX = t.clientX;
+        acScrollGuard.startY = t.clientY;
+      }
+    }
+
+    function handleAcTouchMove(e) {
+      if (acScrollGuard.moved) return;
+      const listEl = document.getElementById('autocomplete-list');
+      const t = e.touches && e.touches[0];
+      if (t) {
+        const dx = Math.abs(t.clientX - acScrollGuard.startX);
+        const dy = Math.abs(t.clientY - acScrollGuard.startY);
+        if (dx > 6 || dy > 6) {
+          acScrollGuard.moved = true;
+          return;
+        }
+      }
+      if (listEl && Math.abs(listEl.scrollTop - acScrollGuard.startScrollTop) > 2) {
+        acScrollGuard.moved = true;
+      }
+    }
+
+    function handleAcTouchEnd(e, idx) {
+      const listEl = document.getElementById('autocomplete-list');
+      const scrollDelta = listEl ? Math.abs(listEl.scrollTop - acScrollGuard.startScrollTop) : 0;
+      const elapsed = Date.now() - acScrollGuard.startTime;
+      const sinceScroll = Date.now() - acScrollGuard.lastScrollAt;
+
+      const isDeliberateTap = !acScrollGuard.moved && scrollDelta <= 2 && sinceScroll > 380 && elapsed < 500;
+      clearTimeout(acScrollGuard.touchClearTimer);
+      acScrollGuard.touchClearTimer = setTimeout(() => { acScrollGuard.touchActive = false; }, 450);
+
+      if (isDeliberateTap) {
+        e.preventDefault();
+        e.stopPropagation();
+        applyAutocompleteSelection(idx);
+      }
+    }
+
+    function handleAcClick(e, idx) {
+      // Pada perangkat sentuh sudah ditangani ketat oleh handleAcTouchEnd agar anti salah pencet
+      if (acScrollGuard.touchActive) return;
+      if (Date.now() - acScrollGuard.lastScrollAt < 250) return;
+      e.stopPropagation();
+      applyAutocompleteSelection(idx);
+    }
+
+    (function bindAutocompleteScrollListeners() {
+      const listEl = document.getElementById('autocomplete-list');
+      if (listEl) {
+        listEl.addEventListener('scroll', () => {
+          acScrollGuard.lastScrollAt = Date.now();
+          acScrollGuard.moved = true;
+        }, { passive: true });
+      }
+      const sheetScroll = document.getElementById('sheet-scroll-container');
+      if (sheetScroll) {
+        sheetScroll.addEventListener('scroll', () => {
+          if (ui.autocomplete.visible) positionAutocomplete(false);
+        }, { passive: true });
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => {
+          if (ui.autocomplete.visible) positionAutocomplete(false);
+        });
+        window.visualViewport.addEventListener('scroll', () => {
+          if (ui.autocomplete.visible) positionAutocomplete(false);
+        });
+      }
+    })();
 
     function renderAutocompleteList() {
       const listEl = document.getElementById('autocomplete-list');
@@ -2436,11 +2654,14 @@
 
         return `
           <div
-            onpointerdown="event.preventDefault(); applyAutocompleteSelection(${idx})"
-            onclick="applyAutocompleteSelection(${idx})"
+            onmousedown="event.preventDefault()"
+            ontouchstart="handleAcTouchStart(event)"
+            ontouchmove="handleAcTouchMove(event)"
+            ontouchend="handleAcTouchEnd(event, ${idx})"
+            onclick="handleAcClick(event, ${idx})"
             onmouseenter="ui.autocomplete.highlightedIndex = ${idx}; highlightAutocompleteItem(${idx});"
             data-ac-idx="${idx}"
-            class="px-3 py-2 cursor-pointer transition ${isHl ? 'bg-sheets-blueLight' : 'hover:bg-gray-50'}"
+            class="px-3 py-2.5 cursor-pointer transition select-none ${isHl ? 'bg-sheets-blueLight' : 'hover:bg-gray-50'}"
           >
             <div class="flex items-center justify-between gap-1.5">
               <span class="text-xs font-semibold text-gray-900 leading-snug">${escapeHtml(p.nama)}</span>
@@ -2469,7 +2690,7 @@
     }
 
     function applyAutocompleteSelection(index) {
-      // Cegah double-trigger antara pointerdown dan click
+      // Cegah double-trigger antara touch dan click
       const now = Date.now();
       if (now - lastAutoFillTs < 150) return;
       lastAutoFillTs = now;
@@ -2506,12 +2727,11 @@
         showToast(`⚠️ BENTROK JADWAL: ${person.nama} juga terdaftar di ${conflicts[0].workbookName} (${conflicts[0].sheetName}) di tanggal yang sama!`, 'error');
       } else if (isDuplicate) {
         showToast(`${person.nama} sudah terdaftar di tab ini!`, 'warning');
-      } else {
-        showToast(`Auto-fill: ${person.nama}`, 'success');
       }
     }
 
     function fillRowWithPerson(row, person, sheet) {
+      if (!row.cells) row.cells = {};
       row.personId = person.id;
       sheet.columns.forEach(col => {
         if (col.dbKey && person[col.dbKey] !== undefined) {
@@ -2522,16 +2742,30 @@
 
     function hideAutocomplete() {
       ui.autocomplete.visible = false;
-      document.getElementById('autocomplete-popover').classList.add('hidden');
+      ui.autocomplete.anchorEl = null;
+      const popover = document.getElementById('autocomplete-popover');
+      if (popover) {
+        popover.classList.add('hidden');
+        popover.classList.remove('flex');
+      }
     }
 
     function handleCellBlur() {
       clearTimeout(blurTimer);
+      // Jangan tutup saran atau render ulang sel saat user masih memilih di daftar autocomplete
       blurTimer = setTimeout(() => {
-        hideAutocomplete();
+        if (ui.autocomplete.visible) return;
         if (ui.currentView === 'editor') renderEditorAll();
-      }, 200);
+      }, 150);
     }
+
+    // Tutup popover saran hanya ketika klik/tap benar-benar di luar sel dan luar daftar saran
+    document.addEventListener('pointerdown', (e) => {
+      if (!ui.autocomplete.visible) return;
+      if (e.target.closest('#autocomplete-popover') || e.target.closest('.sheet-cell-input')) return;
+      hideAutocomplete();
+      if (ui.currentView === 'editor') renderEditorAll();
+    });
 
     function handleCellKeyDown(e, inputEl, secId, rowId, colId, cIdx) {
       if (ui.autocomplete.visible) {
@@ -2603,7 +2837,7 @@
     });
 
     /* =========================================================================
-       7. OPERASI SUBBAB, BARIS, KOLOM & TAB SHEET
+       7. OPERASI Sub, BARIS, KOLOM & TAB SHEET
        ========================================================================= */
     function getAllPersonIdsInSheet(sheet, excludeRowId = null) {
       const ids = new Set();
@@ -2687,7 +2921,7 @@
       }
       persistState();
       renderEditorAll();
-      showToast('Subbab dihapus', 'info');
+      showToast('Sub dihapus', 'info');
     }
 
     function updateActiveSheetDate(newDate) {
@@ -3050,7 +3284,7 @@
               <button onclick="openPersonModal('${p.id}')" class="w-7 h-7 rounded-lg text-gray-400 hover:text-sheets-blue hover:bg-blue-50 flex items-center justify-center" title="Edit data personel">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
               </button>
-              <button onclick="insertPeopleToActiveSection(['${p.id}'])" class="w-7 h-7 rounded-lg flex items-center justify-center transition ${isAdded ? 'bg-green-100 text-sheets-greenDark' : 'bg-sheets-green text-white hover:bg-sheets-greenDark shadow-xs'}" title="Masukkan ke subbab aktif">
+              <button onclick="insertPeopleToActiveSection(['${p.id}'])" class="w-7 h-7 rounded-lg flex items-center justify-center transition ${isAdded ? 'bg-green-100 text-sheets-greenDark' : 'bg-sheets-green text-white hover:bg-sheets-greenDark shadow-xs'}" title="Masukkan ke Sub aktif">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
               </button>
             </div>
@@ -3147,7 +3381,7 @@
       } else if (dupNames.length > 0) {
         showToast(`${addedCount} masuk ke "${sec.title}" (⚠️ ${dupNames.length} nama ganda di tab ini!)`, 'warning');
       } else if (addedCount > 0) {
-        showToast(`${addedCount} personel dimasukkan ke subbab "${sec.title || 'Utama'}"`, 'success');
+        showToast(`${addedCount} personel dimasukkan ke Sub "${sec.title || 'Utama'}"`, 'success');
       }
     }
 
@@ -3168,14 +3402,14 @@
     function buildStyledWorksheetFromSheet(sheet) {
       const aoa = [];
       const merges = [];
-      const rowMeta = []; // 'subbab' | 'header' | 'data'
+      const rowMeta = []; // 'Sub' | 'header' | 'data'
       const totalCols = sheet.columns.length + 2; // NO URUT + NO + columns
       let globalUrut = 0;
 
       sheet.sections.forEach(sec => {
         const filledRows = sec.rows.filter(isRowHasContent);
 
-        // Baris Judul Subbab (Merged & Centered)
+        // Baris Judul Sub (Merged & Centered)
         const subTitle = formatValueCase(sec.title || '');
         if (subTitle) {
           const rIdx = aoa.length;
@@ -3183,7 +3417,7 @@
           subRow[0] = subTitle;
           aoa.push(subRow);
           merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: totalCols - 1 } });
-          rowMeta.push('subbab');
+          rowMeta.push('Sub');
         }
 
         // Baris Header Bergaris Hitam
@@ -3224,7 +3458,7 @@
           const ref = XLSX.utils.encode_cell({ r, c });
           if (!ws[ref]) ws[ref] = { t: 's', v: '' };
 
-          if (type === 'subbab') {
+          if (type === 'Sub') {
             ws[ref].s = {
               font: { name: 'Arial', sz: 11, bold: true, color: { rgb: '000000' } },
               alignment: { horizontal: 'center', vertical: 'center' },
@@ -3532,8 +3766,6 @@
       if (h.includes('prodi') || h.includes('program studi') || h.includes('jurusan')) return 'prodi';
       if (h.includes('cohort') || h.includes('angkatan')) return 'cohort';
       if (h === 'jk' || h === 'l/p' || h.includes('kelamin') || h.includes('gender')) return 'jk';
-      if (h.includes('hp') || h.includes('telp') || h.includes('wa')) return 'telepon';
-      if (h.includes('asal') || h.includes('daerah') || h.includes('negara')) return 'asal';
       return 'custom_' + h.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
     }
 
@@ -3564,7 +3796,7 @@
             for (let r = hIdx + 1; r < matrix.length; r++) {
               const arr = matrix[r];
               if (!arr || arr.every(c => String(c || '').trim() === '')) continue;
-              const rec = { id: uid('imp'), nama: '', nim: '', pangkat: '', prodi: '', cohort: '', jk: '', telepon: '', asal: '' };
+              const rec = { id: uid('imp'), nama: '', nim: '', pangkat: '', prodi: '', cohort: '', jk: '' };
               colMap.forEach((cm, idx) => {
                 if (!cm.key) return;
                 const val = String(arr[idx] ?? '').trim();
@@ -3620,12 +3852,12 @@
               <textarea
                 id="ai-instruction-input"
                 rows="5"
-                placeholder="Ketik atau paste daftar nama / NIM personel, atau instruksi penempatan subbab dan bagian..."
+                placeholder="Ketik atau paste daftar nama / NIM personel, atau instruksi penempatan Sub dan bagian..."
                 class="w-full p-3 text-xs border border-gray-300 rounded-xl outline-none focus:border-indigo-500 font-sans"
               ></textarea>
             </div>
             <div class="flex items-center justify-between text-[11px] text-gray-500">
-              <span>Subbab default jika tidak disebut: <b class="text-sheets-greenDark">${escapeHtml(sec?.title || 'Utama')}</b></span>
+              <span>Sub default jika tidak disebut: <b class="text-sheets-greenDark">${escapeHtml(sec?.title || 'Utama')}</b></span>
               <span>Database: <b>${appData.database.length}</b> personel</span>
             </div>
             <div id="ai-result-area" class="hidden space-y-2.5 pt-2 border-t border-gray-200"></div>
@@ -3707,12 +3939,12 @@ Aturan ketat:
 1. Hanya gunakan personId yang PERSIS ada di katalog database. Jangan mengarang ID atau nama baru.
 2. Jika pengguna menyebut nama pendek atau panggilan, cari nama lengkap yang paling cocok di database.
 3. Jika pengguna meminta berdasarkan kriteria tertentu (prodi, cohort, L/P, atau beban tugas), pilih dari database sesuai kriteria dan urutkan dari tugas_ke terkecil.
-4. Tentukan target subbab (sectionTitle) sesuai instruksi. Jika tidak disebutkan, gunakan "${defaultSecTitle}".
+4. Tentukan target Sub (sectionTitle) sesuai instruksi. Jika tidak disebutkan, gunakan "${defaultSecTitle}".
 5. Tentukan isi kolom BAGIAN/TUGAS (bagian) jika disebutkan pada instruksi, jika tidak kosongkan "".
 6. Jika ada nama yang benar-benar tidak ditemukan di database, masukkan ke array unmatched.`;
 
-      const userPrompt = `Subbab yang sudah ada di tab ini: ${sh.sections.map(s => s.title).join(', ')}.
-Default subbab aktif: ${defaultSecTitle}.
+      const userPrompt = `Sub yang sudah ada di tab ini: ${sh.sections.map(s => s.title).join(', ')}.
+Default Sub aktif: ${defaultSecTitle}.
 
 INSTRUKSI PENGGUNA:
 ${instruction}
@@ -3812,7 +4044,7 @@ ${JSON.stringify(dbCompact)}`;
       parts.forEach(raw => {
         const clean = raw.replace(/^\d+[\.\)]\s*/, '').trim();
         if (!clean) return;
-        const secMatch = clean.match(/^(?:subbab|bagian)\s+([a-zA-Z0-9\s]+)\s*:\s*(.*)$/i);
+        const secMatch = clean.match(/^(?:Sub|bagian)\s+([a-zA-Z0-9\s]+)\s*:\s*(.*)$/i);
         let segment = clean;
         if (secMatch) {
           currentSection = secMatch[1].trim().toUpperCase();
@@ -3891,7 +4123,7 @@ ${JSON.stringify(dbCompact)}`;
                       ${conflicts.length > 0 ? '<span class="text-[9.5px] px-1.5 py-0.2 rounded bg-red-100 text-red-700 font-bold">⚠️ Bentrok Tgl</span>' : ''}
                     </div>
                     <div class="text-[10.5px] text-gray-500 mt-0.5">
-                      Subbab: <b class="text-sheets-greenDark">${escapeHtml(a.sectionTitle)}</b>
+                      Sub: <b class="text-sheets-greenDark">${escapeHtml(a.sectionTitle)}</b>
                       ${a.bagian ? ` • Bagian: <b class="text-indigo-700">${escapeHtml(a.bagian)}</b>` : ''}
                       • ${escapeHtml(a.person.prodi || '')} ${escapeHtml(a.person.cohort || '')}
                     </div>
@@ -3923,7 +4155,7 @@ ${JSON.stringify(dbCompact)}`;
         if (existingIds.has(item.person.id)) dupCount++;
         if (checkPersonConflictForSheet(item.person.id, sh, wb).length > 0) conflictCount++;
 
-        // Cari atau buat subbab target
+        // Cari atau buat Sub target
         let sec = sh.sections.find(s => s.title.toUpperCase() === item.sectionTitle.toUpperCase());
         if (!sec) {
           sec = { id: uid('sec'), title: formatValueCase(item.sectionTitle), rows: [createEmptyRowObject(sh)] };
@@ -3970,6 +4202,39 @@ ${JSON.stringify(dbCompact)}`;
       return `${base}/perssheets/${wsId}.json`;
     }
 
+    const CLIENT_ID = uid('client');
+    let lastLocalWriteAt = 0;
+
+    function normalizeRemoteAppData(data) {
+      if (!data) return createDefaultState();
+      data.dbColumns = Array.isArray(data.dbColumns) ? data.dbColumns : createDefaultState().dbColumns;
+      data.database = Array.isArray(data.database) ? data.database : [];
+      data.workbooks = Array.isArray(data.workbooks) ? data.workbooks : [];
+      data.workbooks.forEach(wb => {
+        wb.sheets = Array.isArray(wb.sheets) ? wb.sheets : [];
+        wb.sheets.forEach(sh => {
+          sh.columns = Array.isArray(sh.columns) ? sh.columns : createDefaultColumns();
+          sh.sections = Array.isArray(sh.sections) ? sh.sections : [];
+          sh.sections.forEach(sec => {
+            sec.rows = Array.isArray(sec.rows) ? sec.rows : [];
+            sec.rows.forEach(r => {
+              if (!r.cells || typeof r.cells !== 'object') r.cells = {};
+            });
+          });
+        });
+      });
+      return data;
+    }
+
+    function refreshActiveViewUI() {
+      recomputeAnalytics();
+      if (ui.currentView === 'home') renderHomeView();
+      else if (ui.currentView === 'database') { populateDatabaseMasterFilters(); renderDatabaseMasterView(); }
+      else if (ui.currentView === 'fairness') { populateFairnessFilters(); renderFairnessView(); }
+      else if (ui.currentView === 'stats') renderStatsView();
+      else if (ui.currentView === 'editor') { populateFilterDropdowns(); renderEditorAll(); }
+    }
+
     function scheduleCloudPush() {
       clearTimeout(cloudPushTimer);
       cloudPushTimer = setTimeout(() => pushCloudState(), 900);
@@ -3978,10 +4243,11 @@ ${JSON.stringify(dbCompact)}`;
     async function pushCloudState() {
       if (!isCloudEnabled()) return;
       try {
+        lastLocalWriteAt = Date.now();
         const res = await fetch(getCloudEndpoint(), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...appData, _lastSyncedAt: Date.now() })
+          body: JSON.stringify({ ...appData, _clientId: CLIENT_ID, _lastSyncedAt: lastLocalWriteAt })
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const ind = document.getElementById('footer-save-indicator');
@@ -3994,20 +4260,14 @@ ${JSON.stringify(dbCompact)}`;
     async function initCloudAutoSync() {
       if (!isCloudEnabled()) return;
       try {
-        // Ambil data cloud terbaru terlebih dahulu bila sudah tersedia
-        const res = await fetch(getCloudEndpoint());
+        const res = await fetch(`${getCloudEndpoint()}?_t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const existing = await res.json();
           if (existing && Array.isArray(existing.workbooks) && Array.isArray(existing.database)) {
             isApplyingRemoteUpdate = true;
-            appData = existing;
-            persistState(true);
-            recomputeAnalytics();
-            if (ui.currentView === 'home') renderHomeView();
-            else if (ui.currentView === 'database') { populateDatabaseMasterFilters(); renderDatabaseMasterView(); }
-            else if (ui.currentView === 'fairness') { populateFairnessFilters(); renderFairnessView(); }
-            else if (ui.currentView === 'stats') renderStatsView();
-            else if (ui.currentView === 'editor') { populateFilterDropdowns(); renderEditorAll(); }
+            appData = normalizeRemoteAppData(existing);
+            persistState(true, { skipUndo: true });
+            refreshActiveViewUI();
             isApplyingRemoteUpdate = false;
           } else {
             await pushCloudState();
@@ -4028,18 +4288,22 @@ ${JSON.stringify(dbCompact)}`;
           try {
             const payload = JSON.parse(event.data);
             const remote = payload && payload.path === '/' ? payload.data : null;
-            if (remote && Array.isArray(remote.workbooks) && Array.isArray(remote.database)) {
-              isApplyingRemoteUpdate = true;
-              appData = remote;
-              persistState(true);
-              recomputeAnalytics();
-              if (ui.currentView === 'home') renderHomeView();
-              else if (ui.currentView === 'database') { populateDatabaseMasterFilters(); renderDatabaseMasterView(); }
-              else if (ui.currentView === 'fairness') { populateFairnessFilters(); renderFairnessView(); }
-              else if (ui.currentView === 'stats') renderStatsView();
-              else if (ui.currentView === 'editor') { populateFilterDropdowns(); renderEditorAll(); }
-              isApplyingRemoteUpdate = false;
+            if (!remote) return;
+
+            // Abaikan echo dari tab sendiri atau data yang lebih lama dari perubahan lokal terakhir
+            if (remote._clientId === CLIENT_ID) return;
+            if (remote._lastSyncedAt && remote._lastSyncedAt <= lastLocalWriteAt) return;
+
+            isApplyingRemoteUpdate = true;
+            appData = normalizeRemoteAppData(remote);
+            persistState(true, { skipUndo: true });
+            recomputeAnalytics();
+
+            // Jangan hancurkan elemen input jika user sedang mengetik / memilih saran
+            if (!ui.autocomplete.visible && !document.activeElement?.classList?.contains('sheet-cell-input')) {
+              refreshActiveViewUI();
             }
+            isApplyingRemoteUpdate = false;
           } catch (e) {}
         };
         cloudEventSource.addEventListener('put', handleIncoming);
@@ -4049,10 +4313,9 @@ ${JSON.stringify(dbCompact)}`;
       }
     }
 
-    // Auto-load 1 file database permanen dari repo GitHub Pages (misal ./database_pers.xlsx atau ./database_pers.csv)
-    async function tryAutoLoadGitHubDatabase() {
-      // Hanya muat otomatis jika database saat ini masih kosong
-      if (appData.database && appData.database.length > 0) return false;
+    // Auto-load atau Force Restart file database dari repo GitHub Pages (./database_pers.xlsx atau .csv)
+    async function tryAutoLoadGitHubDatabase(forceReload = false) {
+      if (!forceReload && appData.database && appData.database.length > 0) return false;
 
       const candidates = [
         OWNER_CONFIG.githubDbPath || './database_pers.xlsx',
@@ -4060,9 +4323,12 @@ ${JSON.stringify(dbCompact)}`;
         './database_pers.csv'
       ].filter((v, i, a) => v && a.indexOf(v) === i);
 
+      const cacheBuster = forceReload ? `?_t=${Date.now()}` : '';
+
       for (const path of candidates) {
         try {
-          const res = await fetch(path, { cache: 'no-store' });
+          const url = path.includes('?') ? `${path}&_t=${Date.now()}` : `${path}${cacheBuster}`;
+          const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) continue;
           const buf = await res.arrayBuffer();
           const wb = XLSX.read(buf, { type: 'array' });
@@ -4087,7 +4353,7 @@ ${JSON.stringify(dbCompact)}`;
             for (let r = hIdx + 1; r < matrix.length; r++) {
               const arr = matrix[r];
               if (!arr || arr.every(c => String(c || '').trim() === '')) continue;
-              const rec = { id: uid('gh'), nama: '', nim: '', pangkat: '', prodi: '', cohort: '', jk: '', telepon: '', asal: '' };
+              const rec = { id: uid('gh'), nama: '', nim: '', pangkat: '', prodi: '', cohort: '', jk: '' };
               colMap.forEach((cm, idx) => {
                 if (!cm.key) return;
                 const val = String(arr[idx] ?? '').trim();
@@ -4101,25 +4367,124 @@ ${JSON.stringify(dbCompact)}`;
           });
 
           if (imported.length > 0) {
+            if (forceReload) {
+              appData.dbColumns = createDefaultState().dbColumns;
+            }
             extraCols.forEach((lbl, k) => {
               if (!appData.dbColumns.some(c => c.key === k)) appData.dbColumns.push({ key: k, label: lbl, locked: false });
             });
             appData.database = imported;
             persistState(false, { skipUndo: true });
             initUndoHistory();
-            recomputeAnalytics();
-            if (ui.currentView === 'home') renderHomeView();
-            else if (ui.currentView === 'database') { populateDatabaseMasterFilters(); renderDatabaseMasterView(); }
-            showToast(`Database master GitHub dimuat (${imported.length} personel)`, 'success');
+            refreshActiveViewUI();
+            showToast(
+              forceReload
+                ? `Database berhasil di-restart dari GitHub (${imported.length} personel)!`
+                : `Database master GitHub dimuat (${imported.length} personel)`,
+              'success'
+            );
             return true;
           }
         } catch (e) {}
       }
+      if (forceReload) {
+        showToast('File database di GitHub tidak ditemukan atau gagal diakses.', 'error');
+      }
       return false;
     }
 
+    // Modal Menu Refresh Database Master (Sinkron Device Lain / Force Restart GitHub)
+    function openRefreshDatabaseModal() {
+      const cloudReady = isCloudEnabled();
+      openModal(
+        'Refresh & Force Restart Database',
+        `
+          <div class="space-y-3 text-xs text-gray-700">
+            <p>Pilih sumber pembaruan untuk menyegarkan <b>Database Pers UNHAN RI</b> di perangkat ini:</p>
+
+            <button
+              id="btn-refresh-cloud"
+              onclick="forceRefreshFromCloud()"
+              class="w-full text-left p-3.5 rounded-xl border ${cloudReady ? 'border-blue-200 bg-blue-50/70 hover:bg-blue-100/70' : 'border-gray-200 bg-gray-50 opacity-75'} transition flex items-start gap-3"
+            >
+              <div class="w-8 h-8 rounded-lg ${cloudReady ? 'bg-sheets-blue text-white' : 'bg-gray-300 text-gray-600'} flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/></svg>
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-gray-900">Tarik Perubahan dari Device Lain (Cloud)</div>
+                <div class="text-[11px] text-gray-600 mt-0.5">
+                  ${cloudReady
+                    ? 'Muat ulang paksa data terbaru yang baru saja diedit dari perangkat lain melalui Firebase Cloud.'
+                    : 'Firebase Cloud belum dikonfigurasi pada OWNER_CONFIG.'}
+                </div>
+              </div>
+            </button>
+
+            <button
+              id="btn-refresh-github"
+              onclick="forceRestartDatabaseFromGitHub()"
+              class="w-full text-left p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 transition flex items-start gap-3"
+            >
+              <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-gray-900">Force Restart dari File GitHub (${escapeHtml(OWNER_CONFIG.githubDbPath || './database_pers.xlsx')})</div>
+                <div class="text-[11px] text-gray-600 mt-0.5">
+                  Muat ulang paksa file database terbaru dari repository GitHub (tanpa cache) & timpa database saat ini. Dokumen kegiatan Anda tetap aman.
+                </div>
+              </div>
+            </button>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Tutup</button>`
+      );
+    }
+
+    async function forceRefreshFromCloud() {
+      if (!isCloudEnabled()) {
+        showToast('Cloud Sync (Firebase) belum diaktifkan di OWNER_CONFIG.', 'warning');
+        return;
+      }
+      const btn = document.getElementById('btn-refresh-cloud');
+      if (btn) btn.disabled = true;
+      showToast('Menarik data terbaru dari Cloud...', 'info');
+      try {
+        const res = await fetch(`${getCloudEndpoint()}?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const remote = await res.json();
+        if (remote && Array.isArray(remote.database)) {
+          isApplyingRemoteUpdate = true;
+          appData = normalizeRemoteAppData(remote);
+          persistState(true, { skipUndo: true });
+          initUndoHistory();
+          refreshActiveViewUI();
+          isApplyingRemoteUpdate = false;
+          startCloudRealtimeListener();
+          closeModal();
+          showToast(`Database tersinkronisasi dari Cloud (${appData.database.length} personel)!`, 'success');
+        } else {
+          showToast('Data Cloud kosong atau format tidak valid.', 'warning');
+        }
+      } catch (e) {
+        console.warn(e);
+        showToast('Gagal terhubung ke Cloud. Periksa koneksi internet.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function forceRestartDatabaseFromGitHub() {
+      const btn = document.getElementById('btn-refresh-github');
+      if (btn) btn.disabled = true;
+      showToast('Memuat ulang paksa database dari GitHub...', 'info');
+      const ok = await tryAutoLoadGitHubDatabase(true);
+      if (btn) btn.disabled = false;
+      if (ok) closeModal();
+    }
+
     /* =========================================================================
-       11. MODAL-MODAL: BUAT DOKUMEN, SUBBAB, TAB, RIWAYAT, KONFLIK & PEMERATAAN
+       11. MODAL-MODAL: BUAT DOKUMEN, Sub, TAB, RIWAYAT, KONFLIK & PEMERATAAN
        ========================================================================= */
     function openCreateWorkbookModal() {
       const todayIso = new Date().toISOString().slice(0, 10);
@@ -4141,8 +4506,8 @@ ${JSON.stringify(dbCompact)}`;
               <input id="cw-tabs" type="text" value="" placeholder="Masukkan nama tab..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-gray-700 mb-1">Subbab Awal per Tab (pisahkan koma jika lebih dari 1)</label>
-              <input id="cw-subs" type="text" value="" placeholder="Masukkan nama subbab (opsional)..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
+              <label class="block text-xs font-semibold text-gray-700 mb-1">Sub Awal per Tab (pisahkan koma jika lebih dari 1)</label>
+              <input id="cw-subs" type="text" value="" placeholder="Masukkan nama Sub (opsional)..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
             </div>
           </div>
         `,
@@ -4270,22 +4635,22 @@ ${JSON.stringify(dbCompact)}`;
       showToast('Dokumen dihapus', 'info');
     }
 
-    // Modal Tambah Subbab Baru di Dalam Tab Aktif
+    // Modal Tambah Sub Baru di Dalam Tab Aktif
     function openAddSectionModal() {
       openModal(
-        'Tambah Subbab / Bagian Pemisah di Dalam Tabel',
+        'Tambah Sub / Bagian Pemisah di Dalam Tabel',
         `
           <div class="space-y-3">
-            <p class="text-xs text-gray-500">Setiap subbab memiliki header kolom sendiri dengan kolom <b>NO</b> mengulang dari 1, sedangkan <b>NO URUT</b> keseluruhan di tab ini tetap berlanjut.</p>
+            <p class="text-xs text-gray-500">Setiap Sub memiliki header kolom sendiri dengan kolom <b>NO</b> mengulang dari 1, sedangkan <b>NO URUT</b> keseluruhan di tab ini tetap berlanjut.</p>
             <div>
-              <label class="block text-xs font-semibold text-gray-700 mb-1">Judul Subbab <span class="text-red-500">*</span></label>
-              <input id="new-sec-title" type="text" placeholder="Masukkan judul subbab..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
+              <label class="block text-xs font-semibold text-gray-700 mb-1">Judul Sub <span class="text-red-500">*</span></label>
+              <input id="new-sec-title" type="text" placeholder="Masukkan judul Sub..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
             </div>
           </div>
         `,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Batal</button>
-          <button onclick="confirmAddSection()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white">Tambah Subbab</button>
+          <button onclick="confirmAddSection()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white">Tambah Sub</button>
         `
       );
       setTimeout(() => document.getElementById('new-sec-title')?.focus(), 80);
@@ -4293,7 +4658,7 @@ ${JSON.stringify(dbCompact)}`;
 
     function confirmAddSection() {
       const title = document.getElementById('new-sec-title').value.trim();
-      if (!title) { showToast('Judul subbab wajib diisi!', 'warning'); return; }
+      if (!title) { showToast('Judul Sub wajib diisi!', 'warning'); return; }
       const sh = getActiveSheet();
       const newSec = {
         id: uid('sec'),
@@ -4305,7 +4670,7 @@ ${JSON.stringify(dbCompact)}`;
       persistState();
       closeModal();
       renderEditorAll();
-      showToast(`Subbab "${newSec.title}" ditambahkan & aktif`, 'success');
+      showToast(`Sub "${newSec.title}" ditambahkan & aktif`, 'success');
     }
 
     // Modal Tambah Tab dalam Dokumen yang Sama
@@ -4324,8 +4689,8 @@ ${JSON.stringify(dbCompact)}`;
               <input id="new-tab-date" type="date" value="${escapeHtml(wb.eventDate || '')}" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-gray-700 mb-1">Judul Subbab Pertama</label>
-              <input id="new-tab-sub" type="text" value="" placeholder="Masukkan judul subbab (opsional)..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
+              <label class="block text-xs font-semibold text-gray-700 mb-1">Judul Sub Pertama</label>
+              <input id="new-tab-sub" type="text" value="" placeholder="Masukkan judul Sub (opsional)..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
             </div>
           </div>
         `,
@@ -4455,7 +4820,7 @@ ${JSON.stringify(dbCompact)}`;
               <div class="min-w-0">
                 <div class="text-xs font-bold text-gray-800 truncate">${i + 1}. ${escapeHtml(h.workbookName)} → ${escapeHtml(h.sheetName)}</div>
                 <div class="text-[11px] text-gray-500 mt-0.5">
-                  Subbab: <b>${escapeHtml(h.sectionTitle)}</b>
+                  Sub: <b>${escapeHtml(h.sectionTitle)}</b>
                   ${h.bagian ? ` • Bagian: <b>${escapeHtml(h.bagian)}</b>` : ''}
                   ${h.date ? ` • 📅 ${formatShortDateId(h.date)}` : ''}
                 </div>
@@ -4782,20 +5147,9 @@ ${JSON.stringify(dbCompact)}`;
           </div>
         `,
         `
-          <button onclick="resetLocalData()" class="mr-auto px-3 py-2 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50">Kosongkan Data Lokal</button>
           <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white">Mengerti</button>
         `
       );
-    }
-
-    function resetLocalData() {
-      appData = createDefaultState();
-      localStorage.removeItem('perssheets_prod_v1');
-      persistState(false, { skipUndo: true });
-      initUndoHistory();
-      closeModal();
-      goToHome();
-      showToast('Seluruh data lokal berhasil dikosongkan', 'info');
     }
 
     /* =========================================================================
@@ -4817,6 +5171,7 @@ ${JSON.stringify(dbCompact)}`;
       const leftShell = document.getElementById('left-editor-shell');
       const leftPane = document.getElementById('left-pane');
       const toolbar = document.getElementById('editor-toolbar-wrap');
+      const formulaBar = document.getElementById('editor-formula-bar');
       const footerTabs = document.getElementById('editor-tabs-footer');
       const rightPane = document.getElementById('right-pane');
       const btnLeft = document.getElementById('mob-tab-left');
@@ -4824,21 +5179,23 @@ ${JSON.stringify(dbCompact)}`;
 
       if (window.innerWidth < 768) {
         if (tab === 'left') {
-          leftShell.classList.add('flex-1', 'h-full');
+          leftShell.classList.add('flex-1', 'min-h-0');
           leftShell.classList.remove('flex-none', 'h-auto');
           leftPane.classList.remove('hidden'); leftPane.classList.add('flex');
           toolbar.classList.remove('hidden');
+          if (formulaBar) formulaBar.classList.add('sm:flex');
           footerTabs.classList.remove('hidden');
-          rightPane.classList.add('hidden'); rightPane.classList.remove('flex');
+          rightPane.classList.add('hidden'); rightPane.classList.remove('flex', 'flex-1', 'min-h-0');
           btnLeft.className = 'flex-1 py-2 text-xs font-semibold text-sheets-green border-b-2 border-sheets-green bg-sheets-greenLight/40 flex items-center justify-center gap-1.5';
           btnRight.className = 'flex-1 py-2 text-xs font-semibold text-gray-500 border-b-2 border-transparent flex items-center justify-center gap-1.5';
         } else {
-          leftShell.classList.remove('flex-1', 'h-full');
+          leftShell.classList.remove('flex-1', 'min-h-0', 'h-full');
           leftShell.classList.add('flex-none', 'h-auto');
           leftPane.classList.add('hidden'); leftPane.classList.remove('flex');
           toolbar.classList.add('hidden');
+          if (formulaBar) formulaBar.classList.remove('sm:flex');
           footerTabs.classList.add('hidden');
-          rightPane.classList.remove('hidden'); rightPane.classList.add('flex');
+          rightPane.classList.remove('hidden'); rightPane.classList.add('flex', 'flex-1', 'min-h-0');
           btnRight.className = 'flex-1 py-2 text-xs font-semibold text-sheets-blue border-b-2 border-sheets-blue bg-blue-50/50 flex items-center justify-center gap-1.5';
           btnLeft.className = 'flex-1 py-2 text-xs font-semibold text-gray-500 border-b-2 border-transparent flex items-center justify-center gap-1.5';
         }
@@ -4864,8 +5221,6 @@ ${JSON.stringify(dbCompact)}`;
 
     (function initResizer() {
       const resizer = document.getElementById('split-resizer');
-      const leftShell = document.getElementById('left-editor-shell');
-      const rightPane = document.getElementById('right-pane');
       const container = document.getElementById('editor-view');
       let dragging = false;
 
@@ -4874,8 +5229,8 @@ ${JSON.stringify(dbCompact)}`;
         if (!dragging) return;
         const rect = container.getBoundingClientRect();
         const pct = Math.min(78, Math.max(35, ((e.clientX - rect.left) / rect.width) * 100));
-        leftShell.style.flexBasis = `${pct}%`;
-        rightPane.style.flexBasis = `${100 - pct}%`;
+        container.style.setProperty('--left-pane-basis', `${pct}%`);
+        container.style.setProperty('--right-pane-basis', `${100 - pct}%`);
       });
       document.addEventListener('mouseup', () => {
         if (!dragging) return;
@@ -4891,15 +5246,19 @@ ${JSON.stringify(dbCompact)}`;
       const leftShell = document.getElementById('left-editor-shell');
       const leftPane = document.getElementById('left-pane');
       const toolbar = document.getElementById('editor-toolbar-wrap');
+      const formulaBar = document.getElementById('editor-formula-bar');
       const footerTabs = document.getElementById('editor-tabs-footer');
       const rightPane = document.getElementById('right-pane');
       if (window.innerWidth >= 768) {
-        leftShell.classList.add('flex-1', 'h-full');
+        leftShell.classList.add('flex-1', 'min-h-0', 'md:h-full');
         leftShell.classList.remove('flex-none', 'h-auto');
         leftPane.classList.remove('hidden'); leftPane.classList.add('flex');
         toolbar.classList.remove('hidden');
+        if (formulaBar) formulaBar.classList.add('sm:flex');
         footerTabs.classList.remove('hidden');
-        if (ui.rightPaneVisibleDesktop) rightPane.classList.add('md:flex');
+        rightPane.classList.remove('flex', 'flex-1');
+        rightPane.classList.add('hidden');
+        rightPane.classList.toggle('md:flex', ui.rightPaneVisibleDesktop);
       } else {
         setMobileTab(ui.mobileTab);
       }
@@ -4908,6 +5267,9 @@ ${JSON.stringify(dbCompact)}`;
     /* =========================================================================
        13. INISIALISASI APLIKASI (MULAI DARI BERANDA ALA FOTO 1)
        ========================================================================= */
+    // Cegah zoom mendadak dari gesture di iOS Safari agar halaman tetap stabil saat input
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+
     window.addEventListener('DOMContentLoaded', async () => {
       initUndoHistory();
       recomputeAnalytics();
