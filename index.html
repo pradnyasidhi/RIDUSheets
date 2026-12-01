@@ -3984,19 +3984,25 @@ ${JSON.stringify(dbCompact)}`;
         }
       };
 
-      let plan = null;
+     let plan = null;
       let usedFallback = false;
+      let aiErrorMsg = '';
       try {
-        const apiKey = "";
-        const activeKey = OWNER_CONFIG.geminiApiKey ? OWNER_CONFIG.geminiApiKey.trim() : apiKey;
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${activeKey}`;
+        const activeKey = (OWNER_CONFIG.geminiApiKey || '').trim();
+        if (!activeKey) {
+          throw new Error('OWNER_CONFIG.geminiApiKey masih kosong');
+        }
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
         const data = await callGeminiWithBackoff(apiUrl, payload, 2);
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          plan = JSON.parse(text);
+        if (!text) {
+          throw new Error('Respons Gemini kosong');
         }
+        plan = JSON.parse(text);
       } catch (err) {
         usedFallback = true;
+        aiErrorMsg = err?.message || String(err);
+        console.warn('Gemini AI gagal, pakai pencocokan lokal:', err);
         plan = runLocalSmartMatcher(instruction, defaultSecTitle);
       }
 
@@ -4024,8 +4030,8 @@ ${JSON.stringify(dbCompact)}`;
         })
         .filter(Boolean);
 
-      ui.aiPreviewPlan = {
-        summary: plan.summary || (usedFallback ? 'Pencocokan lokal cerdas (offline fallback)' : 'Berhasil dicocokkan oleh AI'),
+   ui.aiPreviewPlan = {
+        summary: plan.summary || (usedFallback ? `Pencocokan lokal (${aiErrorMsg})` : 'Berhasil dicocokkan oleh AI'),
         assignments: validAssignments,
         unmatched: Array.isArray(plan.unmatched) ? plan.unmatched : [],
         usedFallback
