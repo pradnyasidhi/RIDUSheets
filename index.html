@@ -224,7 +224,7 @@
       background-color: #fffbeb !important;
     }
 
-    /* Inline edit sel Database Master */
+    /* Inline edit sel Database */
     .db-master-input {
       width: 100%;
       padding: 6px 8px;
@@ -344,7 +344,7 @@
        VIEW 1: HALAMAN BERANDA 
        ======================================================================== -->
   <div id="home-view" class="flex-1 min-h-0 flex flex-col bg-white overflow-hidden">
-    <!-- Top Header Beranda (Bersih tanpa tombol Cloud & Database Master tambahan) -->
+    <!-- Top Header Beranda (Bersih tanpa tombol Cloud & Database tambahan) -->
     <header class="px-3 sm:px-4 py-2.5 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2.5 bg-white shrink-0">
       <div class="flex items-center gap-2.5 shrink-0">
         <button onclick="openHelpModal()" class="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600" title="Panduan Aplikasi">
@@ -541,7 +541,7 @@
           </button>
         </div>
 
-<button onclick="openAiInputModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white hover:from-blue-700 hover:to-sky-600 transition whitespace-nowrap shadow-xs" title="Tanya 5W+1H atau input/edit data Database Master dengan AI">
+<button onclick="openAiInputModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white hover:from-blue-700 hover:to-sky-600 transition whitespace-nowrap shadow-xs" title="Tanya 5W+1H atau input/edit data Database dengan AI">
           <span>✨ RIDU Intelligence</span>
         </button>
 
@@ -552,12 +552,12 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Refresh</span>
         </button>
-        <button onclick="openUploadModal()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition whitespace-nowrap" title="Ganti / Import 1 File Database Master (Excel / CSV)">Import Data</button>
-        <button onclick="exportDatabaseToExcel()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-sheets-greenLight text-sheets-greenDark hover:bg-green-200/70 transition whitespace-nowrap" title="Unduh Database Master ke Excel">Export Data (.xlsx)</button>
+        <button onclick="openUploadModal()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition whitespace-nowrap" title="Ganti / Import 1 File Database (Excel / CSV)">Import Data</button>
+        <button onclick="exportDatabaseToExcel()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-sheets-greenLight text-sheets-greenDark hover:bg-green-200/70 transition whitespace-nowrap" title="Unduh Database ke Excel">Export Data (.xlsx)</button>
       </div>
     </header>
 
-    <!-- Filter Bar Database Master -->
+    <!-- Filter Bar Database -->
     <div class="px-3 sm:px-4 py-2.5 bg-sheets-surface border-b border-gray-200 flex flex-wrap items-center gap-2 shrink-0">
       <input id="dbm-search" type="text" oninput="renderDatabaseMasterView()" placeholder="Cari nama, NIM, prodi, pangkat, cohort..." class="w-full sm:flex-1 sm:min-w-[200px] px-3.5 py-1.5 text-xs bg-white border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
       <div class="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
@@ -572,7 +572,7 @@
       <span class="text-xs text-gray-600 font-medium sm:ml-auto whitespace-nowrap">Menampilkan <b id="dbm-count" class="text-sheets-green">0</b> personel</span>
     </div>
 
-    <!-- Tabel Editable Penuh Database Master -->
+    <!-- Tabel Editable Penuh Database -->
     <div class="flex-1 overflow-auto bg-white">
       <table class="w-full border-collapse text-xs">
         <thead id="dbm-thead" class="sticky top-0 z-10 bg-gray-100 text-gray-700"></thead>
@@ -1590,7 +1590,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
     }
 
     /* =========================================================================
-       4. NAVIGASI ANTAR HALAMAN (HOME, DATABASE MASTER, PEMERATAAN, STATISTIK, EDITOR)
+       4. NAVIGASI ANTAR HALAMAN (HOME, Database, PEMERATAAN, STATISTIK, EDITOR)
        ========================================================================= */
     function hideAllMainViews() {
       ['home-view', 'database-view', 'fairness-view', 'stats-view', 'editor-view'].forEach(id => {
@@ -1961,10 +1961,10 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       persistState();
       populateDatabaseMasterFilters();
       renderDatabaseMasterView();
-      showToast('Personel dihapus dari database master', 'info');
+      showToast('Personel dihapus dari database', 'info');
     }
 
-    // Edit judul kolom langsung dari header Database Master
+    // Edit judul kolom langsung dari header Database
     function updateDbColumnLabel(key, newLabel) {
       const col = appData.dbColumns.find(c => c.key === key);
       if (!col) return;
@@ -1981,7 +1981,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       showToast(`Judul kolom diubah menjadi "${trimmed}"`, 'success');
     }
 
-    // Dialog konfirmasi sebelum menghapus kolom dari Database Master
+    // Dialog konfirmasi sebelum menghapus kolom dari Database
     function confirmDeleteDbColumnModal(key) {
       const col = appData.dbColumns.find(c => c.key === key);
       if (!col || col.locked) return;
@@ -2003,7 +2003,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       );
     }
 
-    // Eksekusi penghapusan kolom Database Master & sinkronisasi tampilan
+    // Eksekusi penghapusan kolom Database & sinkronisasi tampilan
     function executeDeleteDbColumn(key) {
       const col = appData.dbColumns.find(c => c.key === key);
       if (!col || col.locked) return;
@@ -2017,7 +2017,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       if (ui.currentView === 'database') renderDatabaseMasterView();
       else if (ui.currentView === 'editor') renderEditorAll();
       else if (ui.currentView === 'stats') renderStatsView();
-      showToast(`Kolom "${colLabel}" dihapus dari Database Master`, 'info');
+      showToast(`Kolom "${colLabel}" dihapus dari Database`, 'info');
     }
 
     function exportDatabaseToExcel() {
@@ -2200,7 +2200,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
               hasAny = true;
               const pKey = resolvePersonKeyFromRow(row, sh);
               const dbPerson = appData.database.find(p => p.id === pKey) || {};
-              // Gabungkan data sel dengan data database master
+              // Gabungkan data sel dengan data Database
               const merged = { ...dbPerson };
               sh.columns.forEach(col => {
                 if (col.dbKey && row.cells[col.id]) merged[col.dbKey] = row.cells[col.id];
@@ -4390,13 +4390,13 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         } else {
           const byDbKey = cols.find(c => c.dbKey === canon || classifyImportHeaderCanonical(c.label) === canon);
           if (byDbKey) return `col:${byDbKey.id}`;
-          // Jika labelnya ada di Database Master (misal COHORT), buat kolom baru otomatis terhubung ke dbKey tersebut!
+          // Jika labelnya ada di Database (misal COHORT), buat kolom baru otomatis terhubung ke dbKey tersebut!
           const dbCol = appData.dbColumns.find(dc => dc.key === canon);
           if (dbCol) return `new:${formatValueCase(clean)}:${dbCol.key}`;
         }
       }
 
-      // 3) Cocok dengan label kustom di Database Master
+      // 3) Cocok dengan label kustom di Database
       const exactDb = appData.dbColumns.find(dc => normalizeImportHeaderLabel(dc.label).toLowerCase() === low);
       if (exactDb) {
         const linkedSheetCol = cols.find(c => c.dbKey === exactDb.key);
@@ -4808,7 +4808,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           }
         });
 
-        // Hubungkan otomatis ke Database Master (dan lengkapi kolom kosong jika diaktifkan)
+        // Hubungkan otomatis ke Database (dan lengkapi kolom kosong jika diaktifkan)
         const matchedDb = findDatabasePersonForImportedRow(namaVal, nimVal);
         if (matchedDb) {
           row.personId = matchedDb.id;
@@ -5973,7 +5973,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           return;
         }
 
-        // A1e. Tambah label baru di Database Master
+        // A1e. Tambah label baru di Database
         const mAddDbLbl = text.match(/^(?:buat|tambahkan|tambah)\s+label\s+(?:database|db|master)\s*(?:baru\s*)?(?:bernama|namanya|yaitu|:)?\s*["']?(.+?)["']?$/i);
         if (mAddDbLbl) {
           const lbl = mAddDbLbl[1].trim();
@@ -6884,7 +6884,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           const en = Boolean(st.enabled);
           actions.push({ checked: true, type: 'set_uppercase', value: en, label: `${en ? 'Aktifkan' : 'Matikan'} mode huruf KAPITAL` });
         } else if (tool === 'add_db_person' && st.data && st.data.nama) {
-          actions.push({ checked: true, type: 'add_db_person', data: st.data, label: `Tambah personel ke Database Master: ${st.data.nama}` });
+          actions.push({ checked: true, type: 'add_db_person', data: st.data, label: `Tambah personel ke Database: ${st.data.nama}` });
         } else if (tool === 'update_db_person' && st.query && st.data) {
           const { candidates } = findPersonCandidatesLocal(st.query);
           if (candidates.length > 0) {
@@ -7570,7 +7570,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
             showToast(
               forceReload
                 ? `Database berhasil di-restart dari GitHub (${imported.length} personel)!`
-                : `Database master GitHub dimuat (${imported.length} personel)`,
+                : `Database GitHub dimuat (${imported.length} personel)`,
               'success'
             );
             return true;
@@ -7583,7 +7583,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       return false;
     }
 
-    // Modal Menu Refresh Database Master (Sinkron Device Lain / Force Restart GitHub)
+    // Modal Menu Refresh Database (Sinkron Device Lain / Force Restart GitHub)
     function openRefreshDatabaseModal() {
       const cloudReady = isCloudEnabled();
       openModal(
@@ -8614,7 +8614,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         const db = buildDbLookup();
         const nameToNim = new Map();
 
-        // Inisialisasi peta nama -> NIM dari Database Master (untuk nama unik)
+        // Inisialisasi peta nama -> NIM dari Database (untuk nama unik)
         db.byName.forEach((people, nName) => {
           if (people.length === 1) {
             const nNim = normalizeNimKey(people[0].nim);
@@ -9990,7 +9990,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
                 ondrop="handleSheetImportDrop(event)"
               >
                 <p class="text-xs sm:text-sm font-semibold text-gray-800">Pilih atau Seret File Excel, CSV, PDF, atau Word/Docs</p>
-                <p class="text-[11px] text-gray-500 mt-1">Mendukung <b>.xlsx, .xls, .csv, .pdf, .docx, .doc</b>. Kolom & Sub otomatis dipilah dan dilengkapi dari Database Master.</p>
+                <p class="text-[11px] text-gray-500 mt-1">Mendukung <b>.xlsx, .xls, .csv, .pdf, .docx, .doc</b>. Kolom & Sub otomatis dipilah dan dilengkapi dari Database.</p>
                 <label class="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sheets-green text-white text-xs font-semibold hover:bg-sheets-greenDark cursor-pointer shadow-sm">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
                   <span>Pilih File (Excel / CSV / PDF / Docs)</span>
@@ -10102,7 +10102,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       };
 
       /* =======================================================================
-         PERBAIKAN 7: AI 5W+1H & AKSI INPUT / EDIT / HAPUS DATABASE MASTER
+         PERBAIKAN 7: AI 5W+1H & AKSI INPUT / EDIT / HAPUS Database
          ======================================================================= */
       function parsePersonFieldsFromText(rawLine) {
         const line = String(rawLine || '').trim().replace(/^(?:[-•*]\s*|\d+[\.\)]\s*)/, '').trim();
@@ -10183,7 +10183,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
 
         if (!isDbIntent) return null;
 
-        // 1) Hapus personel dari Database Master
+        // 1) Hapus personel dari Database
         const mDel = rawText.match(/^(?:tolong\s+)?(?:hapus|buang|keluarkan)\s+(?:personel\s+|nama\s+)?(.+?)\s+dari\s+(?:database(?:\s*master)?|db(?:\s*master)?|data\s*master)/i);
         if (mDel) {
           const names = mDel[1].split(/\s*(?:,|\s+dan\s+)\s*/i).map(s => s.trim()).filter(Boolean);
@@ -10195,16 +10195,16 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
                 type: 'delete_db_person',
                 personId: candidates[0].id,
                 personName: candidates[0].nama,
-                label: `Hapus "${candidates[0].nama}" dari Database Master`
+                label: `Hapus "${candidates[0].nama}" dari Database`
               });
             } else {
               unmatched.push(`DB Hapus: ${cleanedQuery}`);
             }
           });
-          return { summary: `Perintah hapus Database Master (${actions.length} personel).`, assignments: [], actions, unmatched };
+          return { summary: `Perintah hapus Database (${actions.length} personel).`, assignments: [], actions, unmatched };
         }
 
-        // 2) Update personel di Database Master
+        // 2) Update personel di Database
         const mUpd = rawText.match(/^(?:tolong\s+)?(?:update|ubah|edit|perbarui)\s+(?:data\s+)?(?:di\s+)?(?:database(?:\s*master)?|db(?:\s*master)?|data\s*master)?\s*(.+?)\s+(nim|prodi|pangkat|cohort|l\/p|jk|jenis\s+kelamin|nama)\s+(?:jadi|menjadi|ke|=|:)\s+(.+)$/i);
         if (mUpd) {
           const targetQ = mUpd[1].replace(/\b(?:di|pada|database|master|db|data|personel)\b/gi, ' ').trim();
@@ -10220,15 +10220,15 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
               personId: candidates[0].id,
               personName: candidates[0].nama,
               data: { [key]: key === 'jk' ? normalizeGender(valRaw) : valRaw },
-              label: `Update Database Master: ${candidates[0].nama} (${key.toUpperCase()} → ${valRaw})`
+              label: `Update Database: ${candidates[0].nama} (${key.toUpperCase()} → ${valRaw})`
             });
           } else {
             unmatched.push(`DB Update: ${cleanedQuery}`);
           }
-          return { summary: `Perintah update Database Master.`, assignments: [], actions, unmatched };
+          return { summary: `Perintah update Database.`, assignments: [], actions, unmatched };
         }
 
-        // 3) Tambah 1 atau banyak personel ke Database Master
+        // 3) Tambah 1 atau banyak personel ke Database
         const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         lines.forEach((line, idx) => {
           const strippedLead = line.replace(
@@ -10250,7 +10250,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
               checked: true,
               type: 'add_db_person',
               data: parsed,
-              label: `${exists ? '⚠️ (Sudah ada di DB) ' : '🆕 '}Input ke Database Master: ${parsed.nama}${meta ? ` (${meta})` : ''}`
+              label: `${exists ? '⚠️ (Sudah ada di DB) ' : '🆕 '}Input ke Database: ${parsed.nama}${meta ? ` (${meta})` : ''}`
             });
           } else {
             unmatched.push(strippedLead);
@@ -10259,8 +10259,8 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
 
         return {
           summary: actions.length > 0
-            ? `Siap memasukkan ${actions.length} personel ke Database Master.`
-            : 'Format input Database Master belum terbaca. Contoh: "Tambah ke database master: Budi Santoso | 3202401001 | Informatika | Sersan Kadet | Cohort 5 | L"',
+            ? `Siap memasukkan ${actions.length} personel ke Database.`
+            : 'Format input Database belum terbaca. Contoh: "Tambah ke Database: Budi Santoso | 3202401001 | Informatika | Sersan Kadet | Cohort 5 | L"',
           assignments: [],
           actions,
           unmatched
@@ -10308,7 +10308,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
             return { title: 'Cara Menghapus Judul Sub', bullets: ['Klik tombol <b>Hapus Judul</b> di pojok kanan baris judul Sub pada tabel.', 'Tabel akan langsung tampil bersih tanpa baris judul Sub.', 'Jika ingin memunculkan kembali, klik tombol <b>+ Judul Sub</b> di sebelah dropdown Sub aktif.'] };
           }
           if (/database\s*master|db/i.test(low)) {
-            return { title: 'Cara Input Data ke Database Master via AI', bullets: ['Ketik: <code>Tambah ke database master: Budi Santoso | 3202401001 | Informatika | Sersan Kadet | Cohort 5 | L</code>', 'Untuk edit: <code>Update database master Budi Santoso prodi jadi Teknik Elektro</code>', 'Untuk hapus: <code>Hapus Budi Santoso dari database master</code>'] };
+            return { title: 'Cara Input Data ke Database via AI', bullets: ['Ketik: <code>Tambah ke Database: Budi Santoso | 3202401001 | Informatika | Sersan Kadet | Cohort 5 | L</code>', 'Untuk edit: <code>Update Database Budi Santoso prodi jadi Teknik Elektro</code>', 'Untuk hapus: <code>Hapus Budi Santoso dari Database</code>'] };
           }
         }
 
@@ -10410,7 +10410,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
             const mp = matches.filter(p => normalizeGender(p.jk) === 'P').length;
             return {
               title: `Jumlah Personel Prodi ${wantProdi}`,
-              bullets: [`Total di Database Master: <b>${matches.length} orang</b> (L: ${ml} • P: ${mp}).`]
+              bullets: [`Total di Database: <b>${matches.length} orang</b> (L: ${ml} • P: ${mp}).`]
             };
           }
           const tabFilled = sh ? sh.sections.reduce((s, sc) => s + sc.rows.filter(isRowHasContent).length, 0) : 0;
@@ -10418,7 +10418,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           return {
             title: 'Ringkasan Jumlah Data RIDUSheets',
             bullets: [
-              `<b>Database Master:</b> ${totalDb} personel (L: ${dbL} • P: ${dbP}).`,
+              `<b>Database:</b> ${totalDb} personel (L: ${dbL} • P: ${dbP}).`,
               `<b>Total Dokumen:</b> ${appData.workbooks.length} dokumen spreadsheet.`,
               wb ? `<b>Dokumen Aktif (${escapeHtml(wb.name)}):</b> ${wbFilled} personel di ${wb.sheets.length} tab.` : '',
               sh ? `<b>Tab Aktif (${escapeHtml(sh.tabName)}):</b> ${tabFilled} personel di ${sh.sections.length} Sub.` : ''
@@ -10465,7 +10465,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         return {
           title: 'Ringkasan Informasi RIDUSheets',
           bullets: [
-            `<b>Database Master:</b> ${totalDb} personel (L: ${dbL}, P: ${dbP}).`,
+            `<b>Database:</b> ${totalDb} personel (L: ${dbL}, P: ${dbP}).`,
             `<b>Dokumen Tersimpan:</b> ${appData.workbooks.length} dokumen.`,
             `<b>Konflik Jadwal Aktif:</b> ${ui.analytics.totalConflictCount} konflik.`,
             wb ? `<b>Data Ganda di "${escapeHtml(wb.name)}":</b> ${(ui.analytics.workbookDuplicates.get(wb.id) || new Map()).size} personel.` : ''
@@ -10474,7 +10474,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         };
       }
 
-      // Override openAiInputModal agar berfungsi dari Editor MAUPUN Database Master
+      // Override openAiInputModal agar berfungsi dari Editor MAUPUN Database
       window.openAiInputModal = function () {
         const isDbView = ui.currentView === 'database';
         const sec = !isDbView ? getActiveSection() : null;
@@ -10497,12 +10497,12 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
                   onkeydown="if((event.ctrlKey || event.metaKey) && event.key === 'Enter'){ event.preventDefault(); runAiDetection(); }"
                   placeholder="${isDbView
                     ? 'Contoh: Tambah ke database: Nama | NIM | Prodi | Pangkat | Cohort | L/P — atau ajukan pertanyaan 5W+1H...'
-                    : 'Contoh: Tanya 5W+1H, input ke database master, atau paste list nama personel...'}"
+                    : 'Contoh: Tanya 5W+1H, input ke Database, atau paste list nama personel...'}"
                   class="w-full p-3 text-xs border border-gray-300 rounded-xl outline-none focus:border-sheets-blue font-sans"
                 ></textarea>
               </div>
               <div class="flex items-center justify-between text-[11px] text-gray-500 gap-2 flex-wrap">
-                <span>Konteks: <b class="text-sheets-greenDark">${isDbView ? 'Database Master' : escapeHtml((!sec?.hideTitle && sec?.title) ? sec.title : 'Tabel Aktif')}</b></span>
+                <span>Konteks: <b class="text-sheets-greenDark">${isDbView ? 'Database' : escapeHtml((!sec?.hideTitle && sec?.title) ? sec.title : 'Tabel Aktif')}</b></span>
                 <span>Mode: <b class="${isAiProxyEnabled() ? 'text-indigo-600' : 'text-sheets-greenDark'}">${isAiProxyEnabled() ? 'Hybrid AI' : 'Lokal'}</b> • <b>${appData.database.length}</b> pers • <b>Ctrl+Enter</b></span>
               </div>
               <div id="ai-result-area" class="hidden space-y-2.5 pt-2 border-t border-gray-200"></div>
@@ -10563,11 +10563,11 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         const applyBtn = document.getElementById('btn-apply-ai');
         resultArea.classList.remove('hidden');
 
-        // 1) Cek apakah perintah khusus Database Master (langsung diproses akurat secara lokal)
+        // 1) Cek apakah perintah khusus Database (langsung diproses akurat secara lokal)
         const dbPlan = parseDatabaseMasterCommands(instruction);
         if (dbPlan) {
           dbPlan.engineMode = 'local';
-          dbPlan.providerLabel = 'Database Master AI';
+          dbPlan.providerLabel = 'Database AI';
           ui.aiPreviewPlan = dbPlan;
           runBtn.textContent = '✨ Proses Ulang';
           renderAiPreview();
@@ -10617,7 +10617,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           plan.engineMode = 'local';
           plan.providerLabel = 'Lokal';
         } else {
-          plan = { summary: 'Ketik pertanyaan 5W+1H atau perintah input Database Master (misal: "Tambah ke database master: Nama | NIM | Prodi | Pangkat | Cohort | L").', assignments: [], actions: [], unmatched: [], engineMode: 'local', providerLabel: 'Lokal' };
+          plan = { summary: 'Ketik pertanyaan 5W+1H atau perintah input Database (misal: "Tambah ke Database: Nama | NIM | Prodi | Pangkat | Cohort | L").', assignments: [], actions: [], unmatched: [], engineMode: 'local', providerLabel: 'Lokal' };
         }
 
         runBtn.textContent = '✨ Proses Ulang';
@@ -10632,14 +10632,14 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         const applyBtn = document.getElementById('btn-apply-ai');
         if (!plan) return;
 
-        // Jika dibuka dari Database Master (tanpa sheet aktif) atau ada jawaban 5W+1H
+        // Jika dibuka dari Database (tanpa sheet aktif) atau ada jawaban 5W+1H
         const hasSheet = Boolean(getActiveWorkbook() && getActiveSheet());
         if (hasSheet) {
           _origRenderAiPreview();
         } else {
           const selectedActionCount = (plan.actions || []).filter(a => a.checked).length;
           applyBtn.classList.toggle('hidden', selectedActionCount === 0);
-          if (selectedActionCount > 0) applyBtn.textContent = `Jalankan ke Database Master (${selectedActionCount})`;
+          if (selectedActionCount > 0) applyBtn.textContent = `Jalankan ke Database (${selectedActionCount})`;
           resultArea.innerHTML = `
             <div class="text-xs font-semibold text-gray-800 flex items-center justify-between gap-2">
               <span>Hasil RIDU Intelligence</span>
@@ -10682,7 +10682,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         const chosenActions = (plan.actions || []).filter(a => a.checked);
         const dbOnlyActions = chosenActions.filter(a => ['add_db_person', 'update_db_person', 'delete_db_person'].includes(a.type));
 
-        // Tangani aksi Database Master secara langsung agar bisa berjalan baik dari Database Master maupun Editor
+        // Tangani aksi Database secara langsung agar bisa berjalan baik dari Database maupun Editor
         if (dbOnlyActions.length > 0 && dbOnlyActions.length === chosenActions.length && (plan.assignments || []).filter(a => a.checked).length === 0) {
           let added = 0, updated = 0, deleted = 0;
           dbOnlyActions.forEach(ac => {
@@ -10716,7 +10716,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           if (added) msgs.push(`${added} ditambah`);
           if (updated) msgs.push(`${updated} diperbarui`);
           if (deleted) msgs.push(`${deleted} dihapus`);
-          showToast(`Database Master diperbarui: ${msgs.join(', ')}!`, 'success');
+          showToast(`Database diperbarui: ${msgs.join(', ')}!`, 'success');
           return;
         }
 
@@ -11234,7 +11234,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           byId.set(p.id, p);
 
           const nNim = normalizeNimKey(p.nim);
-          // Nama di Database Master langsung dinormalisasi cepat tanpa regex berat berulang
+          // Nama di Database langsung dinormalisasi cepat tanpa regex berat berulang
           const nName = String(p.nama || '')
             .toLowerCase()
             .replace(/[^a-z0-9\s]/g, ' ')
@@ -12058,7 +12058,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       }
 
       /* -----------------------------------------------------------------------
-         5. BATCHED RENDER DATABASE MASTER VIEW (80 BARIS/BATCH, ANTI FREEZE)
+         5. BATCHED RENDER Database VIEW (80 BARIS/BATCH, ANTI FREEZE)
          ----------------------------------------------------------------------- */
       const _dbmState = { list: [], rendered: 0 };
 
@@ -12234,6 +12234,674 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           _cellDirty = false;
           if (ui.currentView === 'editor') renderEditorAll();
         }, 150);
+      };
+    })();
+  </script>
+<!-- ========================================================================
+       AI SPECIFIC QUESTION ENGINE (5W+1H MULTI-FILTER) & LAYOUT FIX
+       ======================================================================== -->
+  <script>
+    (function initRiduSpecificAiUpgrade() {
+      /* -----------------------------------------------------------------------
+         1. HELPER EKSTRAKSI FILTER SPESIFIK (PANGKAT, PRODI, COHORT, L/P, SUB, DLL.)
+         ----------------------------------------------------------------------- */
+      function normalizeCompact(s) {
+        return String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+
+      function escapeRegex(s) {
+        return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function matchPangkatFilter(low) {
+        const dbPangkats = [...new Set(
+          (appData.database || []).map(p => String(p.pangkat || '').trim()).filter(Boolean)
+        )].sort((a, b) => b.length - a.length);
+
+        // 1) Cocok persis dari nilai pangkat di Database (paling panjang dulu agar "sersan mayor satu kadet" tidak ketukar "sersan kadet")
+        for (const pk of dbPangkats) {
+          const pkLow = normalizeCompact(pk);
+          if (pkLow && new RegExp(`\\b${escapeRegex(pkLow)}\\b`, 'i').test(low)) {
+            return { label: pk, values: [pk] };
+          }
+        }
+
+        // 2) Cocok singkatan / frasa pangkat UNHAN RI
+        const rankRules = [
+          { rx: /\b(smsk|sersan\s+mayor\s+(?:satu|1)(?:\s+kadet)?)\b/i, match: v => /mayor\s+(satu|1)/i.test(v), fallback: 'SERSAN MAYOR SATU KADET' },
+          { rx: /\b(smdk|sersan\s+mayor\s+(?:dua|2)(?:\s+kadet)?)\b/i, match: v => /mayor\s+(dua|2)/i.test(v), fallback: 'SERSAN MAYOR DUA KADET' },
+          { rx: /\b(smk|sersan\s+mayor(?:\s+kadet)?)\b/i, match: v => /sersan\s+mayor/i.test(v), fallback: 'SERSAN MAYOR KADET' },
+          { rx: /\b(sk|sersan\s+kadet)\b/i, match: v => /^sersan\s+kadet$/i.test(v) || (/sersan/i.test(v) && !/mayor/i.test(v)), fallback: 'SERSAN KADET' },
+          { rx: /\b(kk|kopral(?:\s+(?:satu|dua|kepala))?\s*kadet|kopral)\b/i, match: v => /kopral/i.test(v), fallback: 'KOPRAL KADET' },
+          { rx: /\b(pk|prajurit(?:\s+(?:satu|dua|kepala))?\s*kadet|prajurit)\b/i, match: v => /prajurit/i.test(v), fallback: 'PRAJURIT KADET' },
+          { rx: /\bsersan\b/i, match: v => /sersan/i.test(v), fallback: 'SERSAN' }
+        ];
+
+        for (const rule of rankRules) {
+          if (rule.rx.test(low)) {
+            const matched = dbPangkats.filter(v => rule.match(normalizeCompact(v)));
+            return {
+              label: matched.length === 1 ? matched[0] : rule.fallback,
+              values: matched.length > 0 ? matched : [rule.fallback]
+            };
+          }
+        }
+
+        // 3) Toleransi typo 1 huruf (misal "sersn kadet", "prajrit kadet")
+        const cleanQ = normalizeCompact(low);
+        for (const pk of dbPangkats) {
+          const pkLow = normalizeCompact(pk);
+          const pkWords = pkLow.split(' ');
+          const qWords = cleanQ.split(' ');
+          if (pkWords.length >= 2 && pkWords.every(pw => qWords.some(qw => qw === pw || (qw.length >= 5 && calcEditDistance(qw, pw, 1) <= 1)))) {
+            return { label: pk, values: [pk] };
+          }
+        }
+        return null;
+      }
+
+      function matchProdiStrict(low) {
+        const uniqueProdis = [...new Set(
+          (appData.database || []).map(p => String(p.prodi || '').trim()).filter(Boolean)
+        )].sort((a, b) => b.length - a.length);
+
+        const cleanLow = normalizeCompact(low);
+
+        // 1) Cocok persis berbatas kata (urutan terpanjang: "kedokteran gigi" sebelum "kedokteran", "sejarah militer" sebelum "sejarah")
+        for (const pr of uniqueProdis) {
+          const prLow = normalizeCompact(pr);
+          if (prLow.length >= 3 && new RegExp(`\\b${escapeRegex(prLow)}\\b`, 'i').test(cleanLow)) {
+            return pr;
+          }
+        }
+
+        // 2) Singkatan prodi UNHAN RI
+        const aliasMap = {
+          'if': 'informatika', 'ti': 'informatika', 'inf': 'informatika',
+          'kg': 'kedokteran gigi', 'fkg': 'kedokteran gigi',
+          'ku': 'kedokteran', 'ked': 'kedokteran', 'kd': 'kedokteran',
+          'far': 'farmasi', 'fm': 'farmasi',
+          'mat': 'matematika', 'mtk': 'matematika',
+          'fis': 'fisika', 'kim': 'kimia', 'bio': 'biologi',
+          'te': 'teknik elektro', 'tm': 'teknik mesin', 'ts': 'teknik sipil',
+          'tn': 'teknik nuklir', 'rsda': 'rsda', 'ikor': 'ilmu keolahragaan'
+        };
+        const mAlias = cleanLow.match(/\b(?:prodi\s+)?(if|ti|inf|kg|fkg|ku|ked|kd|far|fm|mat|mtk|fis|kim|bio|te|tm|ts|tn|rsda|ikor)\b/);
+        if (mAlias) {
+          const target = aliasMap[mAlias[1]];
+          const exact = uniqueProdis.find(pr => normalizeCompact(pr) === target);
+          if (exact) return exact;
+          const partial = uniqueProdis.find(pr => normalizeCompact(pr).includes(target));
+          if (partial) return partial;
+        }
+        return '';
+      }
+
+      function matchCohortFilter(low) {
+        const m = low.match(/\b(?:cohort|co|angkatan|c)\s*\.?\s*(\d+[a-z]?)\b/i);
+        return m ? m[1].toLowerCase() : '';
+      }
+
+      function isCohortEqual(rawCohort, targetCode) {
+        const s = String(rawCohort || '').trim().toLowerCase();
+        if (!s) return false;
+        const numMatch = s.match(/\d+[a-z]?/);
+        if (numMatch && numMatch[0] === targetCode) return true;
+        return s === targetCode;
+      }
+
+      function collectSheetRecords(sheets) {
+        const rows = [];
+        const dbById = new Map((appData.database || []).map(p => [p.id, p]));
+        (sheets || []).forEach(sh => {
+          const { namaCol, nimCol } = detectSheetNameNimCols(sh);
+          const bagianCol = sh.columns.find(c => /BAGIAN|TUGAS|KET/i.test(c.label));
+          (sh.sections || []).forEach(sec => {
+            (sec.rows || []).forEach(r => {
+              if (!isRowHasContent(r)) return;
+              const dbP = (r.personId && dbById.get(r.personId)) ||
+                findDatabasePersonForImportedRow(namaCol ? r.cells?.[namaCol.id] : '', nimCol ? r.cells?.[nimCol.id] : '') || {};
+              const merged = { ...dbP };
+              sh.columns.forEach(c => {
+                if (c.dbKey && r.cells?.[c.id]) merged[c.dbKey] = r.cells[c.id];
+              });
+              if (!merged.nama && namaCol) merged.nama = r.cells?.[namaCol.id] || '';
+              if (!merged.nim && nimCol) merged.nim = r.cells?.[nimCol.id] || '';
+              merged._sheetName = sh.tabName;
+              merged._sectionTitle = (!sec.hideTitle && sec.title) ? sec.title : 'Tabel Utama';
+              merged._bagian = bagianCol ? String(r.cells?.[bagianCol.id] || '').trim() : '';
+              rows.push(merged);
+            });
+          });
+        });
+        return rows;
+      }
+
+      function buildBreakdown(records, fieldKey, maxItems = 12) {
+        const map = new Map();
+        records.forEach(r => {
+          let v = String(r[fieldKey] || '').trim();
+          if (fieldKey === 'jk') v = normalizeGender(v) === 'L' ? 'Laki-laki (L)' : (normalizeGender(v) === 'P' ? 'Perempuan (P)' : 'Tidak diisi');
+          else v = v ? v.toUpperCase() : 'TIDAK DIISI';
+          map.set(v, (map.get(v) || 0) + 1);
+        });
+        return Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, maxItems);
+      }
+
+      /* -----------------------------------------------------------------------
+         2. MESIN JAWAB PERTANYAAN SPESIFIK (5W+1H + KOMBINASI FILTER)
+         ----------------------------------------------------------------------- */
+      function isLikelyQuestionText(rawText) {
+        const text = rawText.trim();
+        const low = text.toLowerCase();
+        // Jangan pernah bajak perintah aksi atau list multi-baris
+        if (rawText.includes('\n')) return false;
+        if (/^(?:tolong\s+)?(?:masukkan|masukin|tambahkan|tambah|tambahin|input|hapus|buang|keluarkan|buat|buatkan|bikin|pindahkan|pindah|ubah|ganti|update|edit|tukar|bagi|urutkan|rapikan|kosongkan|duplikat|export|salin|undo|redo|aktifkan|matikan)\b/i.test(low)) {
+          return false;
+        }
+        if (/\?$/.test(text)) return true;
+        return /^(?:apa(?:kah)?|siapa(?:kah)?|kapan|dimana|di\s+mana|mengapa|kenapa|bagaimana|gimana|berapa|ada\s+berapa|jumlah|total|hitung|rekap|rincian|cek|info|detail|sebutkan|tampilkan|daftar|list|cari\s+data)\b/i.test(low) ||
+          /\b(?:ada\s+berapa|berapa\s+(?:orang|personel|kadet|jumlah|total|kali)|siapa\s+saja)\b/i.test(low);
+      }
+
+      function tryAnswerSpecificQuestion(rawText) {
+        if (!isLikelyQuestionText(rawText)) return null;
+
+        recomputeAnalytics();
+        const text = rawText.trim();
+        const low = text.toLowerCase();
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+
+        const isCountIntent = /\b(berapa|jumlah|total|hitung|rekap|rincian|statistik|komposisi)\b/i.test(low);
+        const isListIntent = /\b(siapa|sebutkan|tampilkan|daftar|list|mana\s+saja)\b/i.test(low);
+        const isYesNoIntent = /^apakah\b/i.test(low);
+
+        // 1) Panduan "Bagaimana cara ..."
+        if (/^(?:bagaimana|gimana)\s+(?:cara|caranya)/i.test(low)) {
+          if (/pdf|doc|word|import/i.test(low)) {
+            return { title: 'Cara Import Tabel dari PDF / Docs / Excel', bullets: ['Klik tombol <b>Import</b> di header kiri Editor.', 'Pilih file <b>.pdf, .docx, .doc, .xlsx,</b> atau <b>.csv</b>.', 'Cek pemetaan kolom otomatis lalu klik <b>Masukkan ke Tabel</b>.'] };
+          }
+          if (/copy|salin|paste|tempel/i.test(low)) {
+            return { title: 'Cara Copy-Paste Antar Sheet', bullets: ['Klik <b>Salin</b> di toolbar (atau tahan/pilih baris lalu <b>Salin Terpilih</b>).', 'Pindah ke sheet lain lalu klik <b>Tempel</b> (atau tekan <b>Ctrl+V</b> langsung di sel).'] };
+          }
+          if (/ganda|duplikat|dobel/i.test(low)) {
+            return { title: 'Cara Cek & Hapus Data Ganda', bullets: ['Klik tombol <b>Cek Ganda</b> di toolbar.', 'Pilih sheet mana yang ingin disisakan (massal atau per orang), lalu klik <b>Hapus Duplikasi</b>.'] };
+          }
+          if (/sub|judul/i.test(low)) {
+            return { title: 'Cara Hapus Judul Sub', bullets: ['Klik tombol <b>Hapus Judul</b> di kanan baris judul Sub.', 'Untuk memunculkan lagi, klik <b>+ Judul Sub</b> di sebelah dropdown Sub aktif.'] };
+          }
+          if (/database|master/i.test(low)) {
+            return { title: 'Cara Input Database via AI', bullets: ['Ketik: <code>Tambah ke Database: Nama | NIM | Prodi | Pangkat | Cohort | L</code>', 'Update: <code>Update Database [Nama] prodi jadi [Prodi Baru]</code>'] };
+          }
+        }
+
+        // 2) Pertanyaan Ganda & Bentrok
+        if (/\b(ganda|duplikat|dobel)\b/i.test(low)) {
+          if (!wb) return { title: 'Status Data Ganda', bullets: ['Buka salah satu dokumen terlebih dahulu untuk mengecek data ganda.'] };
+          const dups = Array.from((ui.analytics.workbookDuplicates.get(wb.id) || new Map()).values());
+          return {
+            title: dups.length === 0 ? `Tidak Ada Data Ganda di "${wb.name}"` : `Ditemukan ${dups.length} Personel Ganda di "${wb.name}"`,
+            bullets: dups.length === 0
+              ? ['✓ Seluruh personel di semua sheet dokumen ini sudah unik.']
+              : dups.map(arr => `<b>${escapeHtml(arr[0].personName)}</b> (${arr.length}x): ${arr.map(o => `${escapeHtml(o.sheetName)} › ${escapeHtml(o.sectionTitle)}`).join(' • ')}`),
+            note: dups.length > 0 ? 'Klik tombol "Cek Ganda" di toolbar untuk menghapus duplikasi dan memilih sheet yang disisakan.' : ''
+          };
+        }
+
+        if (/\b(bentrok|konflik)\b/i.test(low)) {
+          const pairs = ui.analytics.allConflictPairs || [];
+          return {
+            title: pairs.length === 0 ? 'Status Konflik Jadwal' : `Ditemukan ${pairs.length} Konflik Jadwal`,
+            bullets: pairs.length === 0
+              ? ['✓ Tidak ada personel yang bentrok jadwal di tanggal yang sama.']
+              : pairs.map(recs => `<b>${escapeHtml(recs[0].personName)}</b> (📅 ${formatShortDateId(recs[0].date)}): ${recs.map(r => `${escapeHtml(r.workbookName)} › ${escapeHtml(r.sheetName)}`).join(' & ')}`)
+          };
+        }
+
+        // 3) Deteksi semua filter terstruktur dalam pertanyaan
+        const pangkatFilter = matchPangkatFilter(low);
+        const prodiFilter = matchProdiStrict(low);
+        const cohortFilter = matchCohortFilter(low);
+        const jkFilter = /\b(perempuan|wanita|cewek|putri)\b/i.test(low)
+          ? 'P'
+          : (/\b(laki-?laki|laki|pria|cowok|putra)\b/i.test(low) ? 'L' : '');
+        const zeroDutyOnly = /\b(belum\s+pernah\s+tugas|belum\s+tugas|belum\s+bertugas|0x)\b/i.test(low);
+        const hasDutyOnly = /\b(sudah\s+pernah\s+tugas|sudah\s+tugas|sudah\s+bertugas)\b/i.test(low);
+        const mostDuty = /\b(paling\s+sering|terbanyak|paling\s+banyak)\b/i.test(low);
+
+        // Filter Sub atau Bagian pada sheet aktif
+        let subFilter = null;
+        if (sh) {
+          const mSub = low.match(/\bsub\s+([a-z0-9\s\/&\-]{2,30}?)(?=\s*(?:\?|$|\b(?:ada|berapa|siapa|yang|di|pada|prodi|cohort|pangkat)\b))/i);
+          if (mSub) subFilter = findExistingSectionFuzzy(sh, mSub[1].trim());
+          else {
+            for (const sc of sh.sections) {
+              const st = normalizeCompact(sc.title || '');
+              if (st.length >= 3 && new RegExp(`\\b${escapeRegex(st)}\\b`, 'i').test(normalizeCompact(low))) {
+                subFilter = sc; break;
+              }
+            }
+          }
+        }
+        const mBagian = low.match(/\b(?:bagian|tugas|posisi|peran|sebagai)\s+([a-z0-9\s\/&\-]{2,25}?)(?=\s*(?:\?|$|\b(?:di|pada|ada|berapa|siapa)\b))/i);
+        const bagianFilter = mBagian && !/^(?:apa|mana|berapa|ini|itu|saja)$/i.test(mBagian[1].trim()) ? mBagian[1].trim() : '';
+
+        // Filter kolom kustom Database
+        const customFilters = [];
+        (appData.dbColumns || []).forEach(col => {
+          if (['nama', 'nim', 'pangkat', 'prodi', 'cohort', 'jk'].includes(col.key)) return;
+          const vals = [...new Set(appData.database.map(p => String(p[col.key] || '').trim()).filter(v => v.length >= 3))]
+            .sort((a, b) => b.length - a.length);
+          for (const v of vals) {
+            if (new RegExp(`\\b${escapeRegex(normalizeCompact(v))}\\b`, 'i').test(normalizeCompact(low))) {
+              customFilters.push({ key: col.key, label: col.label, value: v });
+              break;
+            }
+          }
+        });
+
+        // Cek apakah pertanyaan meminta REKAP / BREAKDOWN per dimensi ("per pangkat", "daftar prodi", "per cohort", "per tab", "per sub")
+        const mGroupBy = low.match(/\b(?:per|tiap|setiap|berdasarkan|daftar|sebutkan\s+semua|rincian)\s+(pangkat|prodi|cohort|angkatan|gender|jenis\s+kelamin|l\/p|sub|tab|sheet)\b/i);
+        const askScopeSheet = Boolean(subFilter || bagianFilter || /\b(tab\s+ini|sheet\s+ini|tabel\s+ini|di\s+sini|yang\s+masuk|yang\s+ikut)\b/i.test(low));
+        const askScopeWb = /\b(dokumen\s+ini|semua\s+tab|semua\s+sheet|seluruh\s+tab)\b/i.test(low);
+        const askScopeDb = /\b(database|db|master|keseluruhan)\b/i.test(low);
+
+        const hasStructuredFilter = Boolean(pangkatFilter || prodiFilter || cohortFilter || jkFilter || zeroDutyOnly || hasDutyOnly || subFilter || bagianFilter || customFilters.length > 0);
+
+        const applyRecordFilters = (records) => records.filter(p => {
+          if (pangkatFilter) {
+            const pv = normalizeCompact(p.pangkat || '');
+            const ok = pangkatFilter.values.some(v => pv === normalizeCompact(v) || (pangkatFilter.values.length === 1 && pangkatFilter.label === 'SERSAN' && pv.includes('sersan')));
+            if (!ok) return false;
+          }
+          if (prodiFilter && normalizeCompact(p.prodi || '') !== normalizeCompact(prodiFilter)) return false;
+          if (cohortFilter && !isCohortEqual(p.cohort, cohortFilter)) return false;
+          if (jkFilter && normalizeGender(p.jk) !== jkFilter) return false;
+          if (zeroDutyOnly && getPersonAssignmentCount(p.id) > 0) return false;
+          if (hasDutyOnly && getPersonAssignmentCount(p.id) === 0) return false;
+          if (bagianFilter && !normalizeCompact(p._bagian || '').includes(normalizeCompact(bagianFilter))) return false;
+          for (const cf of customFilters) {
+            if (normalizeCompact(p[cf.key] || '') !== normalizeCompact(cf.value)) return false;
+          }
+          return true;
+        });
+
+        // 4) JAWAB PERTANYAAN BERFILTER SPESIFIK (contoh: "ada berapa sersan kadet", "siapa sersan kadet perempuan di informatika", dll.)
+        if (hasStructuredFilter || mGroupBy) {
+          const filterTags = [];
+          if (pangkatFilter) filterTags.push(pangkatFilter.label);
+          if (prodiFilter) filterTags.push(`Prodi ${prodiFilter}`);
+          if (cohortFilter) filterTags.push(`Cohort ${cohortFilter.toUpperCase()}`);
+          if (jkFilter) filterTags.push(jkFilter === 'L' ? 'Laki-laki (L)' : 'Perempuan (P)');
+          if (zeroDutyOnly) filterTags.push('Belum Pernah Tugas (0x)');
+          if (hasDutyOnly) filterTags.push('Sudah Pernah Tugas');
+          if (subFilter) filterTags.push(`Sub ${subFilter.title || 'Utama'}`);
+          if (bagianFilter) filterTags.push(`Bagian "${bagianFilter.toUpperCase()}"`);
+          customFilters.forEach(cf => filterTags.push(`${cf.label}: ${cf.value}`));
+          const filterLabel = filterTags.length > 0 ? filterTags.join(' • ') : 'Seluruh Data';
+
+          // Tentukan sumber data
+          let primaryRecords = [];
+          let scopeLabel = 'Database';
+          if (askScopeSheet && sh) {
+            const targetSecs = subFilter ? [subFilter] : sh.sections;
+            primaryRecords = applyRecordFilters(collectSheetRecords([{ ...sh, sections: targetSecs }]));
+            scopeLabel = subFilter ? `Tab ${sh.tabName} › Sub ${subFilter.title || 'Utama'}` : `Tab Aktif (${sh.tabName})`;
+          } else if (askScopeWb && wb) {
+            primaryRecords = applyRecordFilters(collectSheetRecords(wb.sheets));
+            scopeLabel = `Dokumen "${wb.name}"`;
+          } else {
+            primaryRecords = applyRecordFilters(appData.database || []);
+            scopeLabel = 'Database';
+          }
+
+          // Mode Rekap / Group By (misal "berapa per pangkat", "daftar prodi", "rincian sersan kadet per prodi")
+          if (mGroupBy) {
+            const dimRaw = mGroupBy[1].toLowerCase();
+            if ((dimRaw === 'tab' || dimRaw === 'sheet') && wb) {
+              return {
+                title: `Rincian Tab di "${wb.name}" (${wb.sheets.length} Tab)`,
+                bullets: wb.sheets.map(s => {
+                  const recs = applyRecordFilters(collectSheetRecords([s]));
+                  return `<b>${escapeHtml(s.tabName)}</b> (${formatShortDateId(s.eventDate || wb.eventDate)}): <b>${recs.length} personel</b>`;
+                })
+              };
+            }
+            if (dimRaw === 'sub' && sh) {
+              return {
+                title: `Rincian per Sub di Tab "${sh.tabName}"`,
+                bullets: sh.sections.map(sc => {
+                  const recs = applyRecordFilters(collectSheetRecords([{ ...sh, sections: [sc] }]));
+                  return `<b>${escapeHtml((!sc.hideTitle && sc.title) ? sc.title : 'Tabel Utama')}</b>: <b>${recs.length} personel</b>`;
+                })
+              };
+            }
+            const fieldMap = { 'pangkat': 'pangkat', 'prodi': 'prodi', 'cohort': 'cohort', 'angkatan': 'cohort', 'gender': 'jk', 'jenis kelamin': 'jk', 'l/p': 'jk' };
+            const fk = fieldMap[dimRaw] || 'prodi';
+            const grouped = buildBreakdown(primaryRecords, fk, 50);
+            return {
+              title: `Rincian ${filterLabel} per ${dimRaw.toUpperCase()} (${primaryRecords.length} personel)`,
+              bullets: grouped.length === 0
+                ? ['Tidak ada data yang cocok dengan filter tersebut.']
+                : grouped.map(([k, cnt]) => {
+                    const pct = primaryRecords.length ? Math.round((cnt / primaryRecords.length) * 100) : 0;
+                    return `<b>${escapeHtml(k)}</b>: <b>${cnt}</b> personel (${pct}%)`;
+                  })
+            };
+          }
+
+          const cntL = primaryRecords.filter(p => normalizeGender(p.jk) === 'L').length;
+          const cntP = primaryRecords.filter(p => normalizeGender(p.jk) === 'P').length;
+          const bullets = [];
+
+          // Tampilkan angka utama
+          bullets.push(`<b>${scopeLabel}:</b> <b>${primaryRecords.length} personel</b>${primaryRecords.length > 0 ? ` (L: <b>${cntL}</b> • P: <b>${cntP}</b>)` : ''}`);
+
+          // Jika sedang di Editor & tidak mengunci scope ke DB saja, tampilkan juga jumlah di Tab Aktif & Dokumen Aktif!
+          if (!askScopeSheet && !askScopeWb && !askScopeDb && ui.currentView === 'editor' && sh) {
+            const tabMatches = applyRecordFilters(collectSheetRecords([sh]));
+            const tabL = tabMatches.filter(p => normalizeGender(p.jk) === 'L').length;
+            const tabP = tabMatches.filter(p => normalizeGender(p.jk) === 'P').length;
+            bullets.push(`<b>Tab Aktif (${escapeHtml(sh.tabName)}):</b> <b>${tabMatches.length} personel</b>${tabMatches.length > 0 ? ` (L: ${tabL} • P: ${tabP})` : ''}`);
+          }
+
+          if (isListIntent && !isCountIntent) {
+            // Intent daftar nama ("siapa saja ...")
+            if (primaryRecords.length === 0) {
+              bullets.push('Tidak ditemukan personel yang memenuhi kriteria tersebut.');
+            } else {
+              primaryRecords.slice(0, 40).forEach((p, idx) => {
+                const meta = [p.nim, p.prodi, p.pangkat, p.cohort, normalizeGender(p.jk), p._bagian ? `Bagian: ${p._bagian}` : ''].filter(Boolean).join(' • ');
+                bullets.push(`${idx + 1}. <b>${escapeHtml(p.nama)}</b>${meta ? ` <span class="text-gray-500">(${escapeHtml(meta)})</span>` : ''}`);
+              });
+            }
+          } else {
+            // Intent hitungan ("ada berapa sersan kadet") -> tampilkan rincian cerdas
+            if (primaryRecords.length > 0) {
+              if (pangkatFilter && pangkatFilter.values.length > 1) {
+                const byPk = buildBreakdown(primaryRecords, 'pangkat', 10);
+                bullets.push(`<b>Rincian Pangkat:</b> ${byPk.map(([k, c]) => `${escapeHtml(k)} (<b>${c}</b>)`).join(', ')}`);
+              }
+              if (!cohortFilter) {
+                const byCoh = buildBreakdown(primaryRecords, 'cohort', 8).filter(([k]) => k !== 'TIDAK DIISI');
+                if (byCoh.length > 0) {
+                  bullets.push(`<b>Per Cohort:</b> ${byCoh.map(([k, c]) => `${escapeHtml(k)}: <b>${c}</b>`).join(' • ')}`);
+                }
+              }
+              if (!prodiFilter) {
+                const byPr = buildBreakdown(primaryRecords, 'prodi', 8).filter(([k]) => k !== 'TIDAK DIISI');
+                if (byPr.length > 0) {
+                  bullets.push(`<b>Per Prodi${byPr.length >= 8 ? ' (Terbanyak)' : ''}:</b> ${byPr.map(([k, c]) => `${escapeHtml(k)}: <b>${c}</b>`).join(' • ')}`);
+                }
+              }
+              if (primaryRecords.length <= 15) {
+                bullets.push(`<b>Daftar Nama:</b> ${primaryRecords.map(p => escapeHtml(p.nama)).join(', ')}`);
+              }
+            }
+          }
+
+          return {
+            title: `${isListIntent && !isCountIntent ? 'Daftar' : 'Jumlah'}: ${filterLabel}`,
+            bullets,
+            note: (isListIntent && primaryRecords.length > 40)
+              ? `Menampilkan 40 dari ${primaryRecords.length} personel. Tambahkan filter prodi/cohort/L/P untuk mempersempit.`
+              : (primaryRecords.length > 15 && !isListIntent ? `Ketik "siapa saja ${filterTags.join(' ').toLowerCase()}" untuk melihat daftar namanya.` : '')
+          };
+        }
+
+        // 5) Personel dengan tugas terbanyak
+        if (mostDuty) {
+          const ranked = (appData.database || [])
+            .map(p => ({ p, cnt: getPersonAssignmentCount(p.id) }))
+            .filter(x => x.cnt > 0)
+            .sort((a, b) => b.cnt - a.cnt);
+          return {
+            title: 'Personel dengan Penugasan Terbanyak',
+            bullets: ranked.length === 0
+              ? ['Belum ada catatan penugasan pada dokumen mana pun.']
+              : ranked.slice(0, 15).map((x, i) => `${i + 1}. <b>${escapeHtml(x.p.nama)}</b> (${escapeHtml(x.p.prodi || '-')} ${escapeHtml(x.p.cohort || '')}) — <b>${x.cnt}x tugas</b>`)
+          };
+        }
+
+        // 6) Pertanyaan spesifik tentang 1 PERSONEL (NIM / Prodi / Pangkat / Cohort / Dimana / Kapan / Apakah ada di tab ini)
+        const personQueryClean = text
+          .replace(/\?/g, '')
+          .replace(/\b(apa|apakah|siapa|kapan|dimana|di\s+mana|mengapa|kenapa|bagaimana|gimana|berapa|ada|saja|yang|yg|pernah|sudah|sedang|diikuti|tugas|bertugas|kegiatan|terdaftar|masuk|ikut|di|tab|sheet|tabel|sub|bagian|prodi|nim|pangkat|cohort|angkatan|gender|kelamin|bentrok|ganda|duplikat|milik|punya|nya|itu|ini|kali|orang|berapa)\b/gi, ' ')
+          .replace(/\s+/g, ' ').trim();
+
+        const person = personQueryClean.length >= 3 ? (findPersonCandidatesLocal(personQueryClean).candidates[0] || null) : null;
+        if (person) {
+          const ck = getCanonicalKeyForDbPerson(person);
+          const hist = ui.analytics.personHistory.get(person.id) || (ck ? ui.analytics.personHistory.get(ck) : []) || [];
+          const bullets = [];
+
+          // Jawab langsung hal spesifik yang ditanyakan pada baris pertama
+          if (isYesNoIntent && sh) {
+            const inTab = hist.filter(h => h.sheetId === sh.id);
+            bullets.push(inTab.length > 0
+              ? `<b>Ya</b>, ${escapeHtml(person.nama)} terdaftar di tab <b>${escapeHtml(sh.tabName)}</b> (${inTab.map(h => `Sub ${escapeHtml(h.sectionTitle)}${h.bagian ? ' • ' + escapeHtml(h.bagian) : ''}`).join('; ')}).`
+              : `<b>Tidak</b>, ${escapeHtml(person.nama)} belum terdaftar di tab <b>${escapeHtml(sh.tabName)}</b>.`);
+          } else if (/\bnim\b/i.test(low)) {
+            bullets.push(`<b>NIM ${escapeHtml(person.nama)}:</b> <span class="font-mono font-bold">${escapeHtml(person.nim || 'Tidak tercatat')}</span>`);
+          } else if (/\bprodi\b/i.test(low)) {
+            bullets.push(`<b>Prodi ${escapeHtml(person.nama)}:</b> <b>${escapeHtml(person.prodi || 'Tidak tercatat')}</b>`);
+          } else if (/\bpangkat\b/i.test(low)) {
+            bullets.push(`<b>Pangkat ${escapeHtml(person.nama)}:</b> <b>${escapeHtml(person.pangkat || 'Tidak tercatat')}</b>`);
+          } else if (/\b(cohort|angkatan)\b/i.test(low)) {
+            bullets.push(`<b>Cohort ${escapeHtml(person.nama)}:</b> <b>${escapeHtml(person.cohort || 'Tidak tercatat')}</b>`);
+          } else if (/\bberapa\s+kali\b/i.test(low)) {
+            bullets.push(`<b>${escapeHtml(person.nama)}</b> tercatat sudah bertugas sebanyak <b>${hist.length}x</b>.`);
+          }
+
+          bullets.push(`<b>Identitas:</b> NIM ${escapeHtml(person.nim || '-')} • ${escapeHtml(person.prodi || '-')} • ${escapeHtml(person.pangkat || '-')} • ${escapeHtml(person.cohort || '-')} • ${normalizeGender(person.jk) || '-'}`);
+          if (hist.length === 0) {
+            bullets.push('<b>Riwayat Tugas:</b> Belum terdaftar di kegiatan/sheet mana pun.');
+          } else {
+            hist.forEach(h => {
+              bullets.push(`<b>${formatShortDateId(h.date)}:</b> ${escapeHtml(h.workbookName)} › ${escapeHtml(h.sheetName)} › Sub ${escapeHtml(h.sectionTitle)}${h.bagian ? ` (${escapeHtml(h.bagian)})` : ''}`);
+            });
+          }
+
+          return { title: `Info Personel: ${person.nama}`, bullets };
+        }
+
+        // 7) Pertanyaan KAPAN kegiatan/dokumen
+        if (/^kapan\b/i.test(low)) {
+          const hits = [];
+          (appData.workbooks || []).forEach(w => (w.sheets || []).forEach(s => {
+            const txt = `${w.name} ${s.tabName}`.toLowerCase();
+            if (low.split(/\s+/).some(tok => tok.length >= 4 && txt.includes(tok))) {
+              hits.push({ wb: w.name, tab: s.tabName, date: s.eventDate || w.eventDate });
+            }
+          }));
+          const list = hits.length > 0 ? hits : (appData.workbooks || []).map(w => ({ wb: w.name, tab: `${w.sheets.length} tab`, date: w.eventDate }));
+          return {
+            title: 'Jadwal Tanggal Kegiatan',
+            bullets: list.length === 0 ? ['Belum ada dokumen kegiatan tersimpan.'] : list.slice(0, 12).map(x => `<b>${escapeHtml(x.wb)}</b> (${escapeHtml(x.tab)}) — 📅 <b>${formatShortDateId(x.date)}</b>`)
+          };
+        }
+
+        // 8) Pertanyaan umum jumlah data ("berapa total personel", "berapa jumlah data")
+        const totalDb = (appData.database || []).length;
+        const dbL = (appData.database || []).filter(p => normalizeGender(p.jk) === 'L').length;
+        const dbP = (appData.database || []).filter(p => normalizeGender(p.jk) === 'P').length;
+        const tabCnt = sh ? sh.sections.reduce((s, sc) => s + sc.rows.filter(isRowHasContent).length, 0) : 0;
+
+        return {
+          title: 'Ringkasan Data RIDUSheets',
+          bullets: [
+            `<b>Database:</b> <b>${totalDb} personel</b> (L: ${dbL} • P: ${dbP}).`,
+            `<b>Dokumen Tersimpan:</b> ${appData.workbooks.length} dokumen.`,
+            wb ? `<b>Dokumen Aktif (${escapeHtml(wb.name)}):</b> ${countWorkbookPersonnel(wb)} personel di ${wb.sheets.length} tab.` : '',
+            sh ? `<b>Tab Aktif (${escapeHtml(sh.tabName)}):</b> ${tabCnt} personel di ${sh.sections.length} Sub.` : '',
+            `<b>Konflik Jadwal:</b> ${ui.analytics.totalConflictCount} konflik.`
+          ].filter(Boolean),
+          note: 'Coba tanya spesifik seperti: "ada berapa sersan kadet?", "siapa sersan kadet perempuan prodi informatika?", "rincian per pangkat", atau "apa nim [nama]".'
+        };
+      }
+
+      /* -----------------------------------------------------------------------
+         3. OVERRIDE runAiDetection (JAWAB SPESIFIK INSTAN + FALLBACK ANTI KOSONG)
+         ----------------------------------------------------------------------- */
+      const _prevRunAi = window.runAiDetection;
+
+      window.runAiDetection = async function () {
+        const instruction = document.getElementById('ai-instruction-input')?.value.trim();
+        if (!instruction) { showToast('Masukkan pertanyaan atau perintah terlebih dahulu!', 'warning'); return; }
+
+        const resultArea = document.getElementById('ai-result-area');
+        const runBtn = document.getElementById('btn-run-ai');
+        const applyBtn = document.getElementById('btn-apply-ai');
+        resultArea.classList.remove('hidden');
+
+        // 1) Jika pertanyaan spesifik 5W+1H -> langsung jawab akurat dari seluruh data lokal (< 5ms)
+        const specificQa = tryAnswerSpecificQuestion(instruction);
+        if (specificQa) {
+          ui.aiPreviewPlan = {
+            summary: 'Dijawab langsung dari data real-time Anda:',
+            assignments: [],
+            actions: [],
+            unmatched: [],
+            answer: specificQa,
+            engineMode: 'local',
+            providerLabel: 'RIDU 5W+1H'
+          };
+          runBtn.textContent = '✨ Proses Ulang';
+          renderAiPreview();
+          return;
+        }
+
+        // 2) Selain pertanyaan -> jalankan alur aksi (Database / Hybrid Cloud AI / Lokal)
+        await _prevRunAi();
+
+        // 3) Jaring pengaman: jika Cloud AI mengembalikan kosong tanpa aksi & tanpa jawaban, berikan jawaban lokal
+        const p = ui.aiPreviewPlan;
+        if (p && !p.answer && (!p.actions || p.actions.length === 0) && (!p.assignments || p.assignments.length === 0)) {
+          const fallbackAns = tryAnswerSpecificQuestion(instruction + '?');
+          if (fallbackAns) {
+            p.answer = fallbackAns;
+            p.summary = 'Dijawab langsung dari data real-time Anda:';
+            renderAiPreview();
+          }
+        }
+      };
+
+      /* -----------------------------------------------------------------------
+         4. PERBAIKAN 2: PINDAHKAN "PRATINJAU EKSEKUSI" KE BAGIAN ATAS HASIL
+         ----------------------------------------------------------------------- */
+      window.renderAiPreview = function () {
+        const plan = ui.aiPreviewPlan;
+        const resultArea = document.getElementById('ai-result-area');
+        const applyBtn = document.getElementById('btn-apply-ai');
+        if (!plan || !resultArea) return;
+
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        const hasSheet = Boolean(wb && sh && ui.currentView === 'editor');
+        const existingInTab = hasSheet ? getAllPersonIdsInSheet(sh) : new Set();
+        const existingSectionSet = hasSheet ? new Set(sh.sections.map(s => (s.title || '').toUpperCase()).filter(Boolean)) : new Set();
+
+        const selectedAssignCount = (plan.assignments || []).filter(a => a.checked).length;
+        const selectedActionCount = (plan.actions || []).filter(a => a.checked).length;
+        const totalSelected = selectedAssignCount + selectedActionCount;
+
+        if (applyBtn) {
+          if (totalSelected > 0) {
+            applyBtn.classList.remove('hidden');
+            if (selectedAssignCount > 0 && selectedActionCount === 0) {
+              applyBtn.textContent = `Masukkan ${selectedAssignCount} Personel ke Tabel`;
+            } else {
+              applyBtn.textContent = `Jalankan Perintah (${totalSelected})`;
+            }
+          } else {
+            applyBtn.classList.add('hidden');
+          }
+        }
+
+        const actionBadgeStyle = (type) => {
+          if (type.startsWith('delete') || type.startsWith('remove') || type === 'clear_section') return 'bg-red-100 text-red-700';
+          if (type.startsWith('export') || type === 'copy_table') return 'bg-purple-100 text-purple-700';
+          if (type.startsWith('create') || type.startsWith('add_')) return 'bg-emerald-100 text-emerald-800';
+          return 'bg-blue-100 text-sheets-blue';
+        };
+
+        const modeBadgeCls = plan.engineMode === 'cloud'
+          ? 'bg-indigo-100 text-indigo-800'
+          : (plan.engineMode === 'local_fallback' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
+
+        const headerTitle = (plan.answer && totalSelected === 0) ? 'Hasil Jawaban' : 'Pratinjau Eksekusi';
+
+        // HEADER "Pratinjau Eksekusi" SELALU DI PALING ATAS, disusul jawaban & daftar aksi di bawahnya!
+        resultArea.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-gray-800">${headerTitle}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${modeBadgeCls}">✨ ${escapeHtml(plan.providerLabel || 'RIDU Intelligence')}</span>
+          </div>
+          ${plan.summary && !plan.answer ? `<p class="text-[11px] text-gray-600">${escapeHtml(plan.summary)}</p>` : ''}
+
+          ${plan.answer ? `
+            <div id="ai-answer-box" class="p-3 rounded-xl bg-indigo-50/80 border border-indigo-200 text-xs text-gray-800 space-y-2">
+              <div class="flex items-center justify-between gap-2 pb-1 border-b border-indigo-200/70">
+                <div class="font-bold text-indigo-900">💡 ${escapeHtml(plan.answer.title || 'Jawaban')}</div>
+                <button onclick="copyAiAnswerText()" class="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10.5px] font-semibold text-indigo-700 hover:bg-indigo-100 shrink-0">Salin</button>
+              </div>
+              <ul class="list-disc pl-4 space-y-1 text-[11.5px] leading-relaxed max-h-56 overflow-y-auto pr-1">
+                ${(plan.answer.bullets || []).map(b => `<li>${b}</li>`).join('')}
+              </ul>
+              ${plan.answer.note ? `<div class="text-[11px] text-indigo-700 pt-1 border-t border-indigo-200/70">${escapeHtml(plan.answer.note)}</div>` : ''}
+            </div>` : ''}
+
+          ${plan.actions && plan.actions.length > 0 ? `
+            <div class="max-h-40 overflow-y-auto divide-y divide-gray-100 border border-blue-200 rounded-xl bg-blue-50/40">
+              ${plan.actions.map((ac, i) => `
+                <label class="flex items-center gap-2.5 px-2.5 py-2 text-xs text-gray-800 cursor-pointer hover:bg-blue-50/70">
+                  <input type="checkbox" ${ac.checked ? 'checked' : ''} onchange="ui.aiPreviewPlan.actions[${i}].checked = this.checked; renderAiPreview();" class="accent-sheets-blue" />
+                  <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase shrink-0 ${actionBadgeStyle(ac.type)}">AKSI</span>
+                  <span class="flex-1 min-w-0 font-medium">${escapeHtml(ac.label)}</span>
+                </label>`).join('')}
+            </div>` : ''}
+
+          ${plan.assignments && plan.assignments.length > 0 && hasSheet ? `
+            <div class="max-h-56 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-xl bg-white">
+              ${plan.assignments.map((a, i) => {
+                const isDup = existingInTab.has(a.person.id);
+                const conflicts = checkPersonConflictForSheet(a.person.id, sh, wb);
+                const isNewSub = a.sectionTitle && !existingSectionSet.has(a.sectionTitle.toUpperCase());
+                const hasMulti = a.candidates && a.candidates.length > 1;
+                return `
+                  <div class="flex items-start gap-2.5 p-2.5 hover:bg-gray-50 text-xs">
+                    <input type="checkbox" ${a.checked ? 'checked' : ''} onchange="ui.aiPreviewPlan.assignments[${i}].checked = this.checked; renderAiPreview();" class="mt-0.5 accent-sheets-green cursor-pointer" />
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        ${a.matchedInput ? `<span class="text-[10px] text-gray-400">"${escapeHtml(a.matchedInput)}" →</span>` : ''}
+                        <span class="font-bold text-gray-900">${escapeHtml(a.person.nama)}</span>
+                        ${isDup ? '<span class="text-[9.5px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">⚠️ Sudah di tab</span>' : ''}
+                        ${conflicts.length > 0 ? '<span class="text-[9.5px] px-1.5 py-0.2 rounded bg-red-100 text-red-700 font-bold">⚠️ Bentrok Tgl</span>' : ''}
+                      </div>
+                      <div class="text-[10.5px] text-gray-500 mt-0.5 flex flex-wrap items-center gap-1">
+                        <span>Sub: <b class="text-sheets-greenDark">${escapeHtml(a.sectionTitle || 'Utama')}</b></span>
+                        ${isNewSub ? '<span class="text-[9.5px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">+ Sub Baru</span>' : ''}
+                        ${a.bagian ? `<span>• Bagian: <b class="text-indigo-700">${escapeHtml(a.bagian)}</b></span>` : ''}
+                        <span>• ${escapeHtml(a.person.prodi || '')} ${escapeHtml(a.person.cohort || '')}</span>
+                      </div>
+                      ${hasMulti ? `
+                        <div class="mt-1.5 flex items-center gap-1.5">
+                          <span class="text-[10px] text-sheets-blue font-medium shrink-0">${a.candidates.length} nama mirip:</span>
+                          <select onchange="changeAiCandidate(${i}, this.value)" class="flex-1 min-w-0 text-[11px] bg-blue-50/70 border border-blue-200 rounded-md px-1.5 py-0.5 text-gray-800 outline-none">
+                            ${a.candidates.map(c => `<option value="${c.id}" ${c.id === a.person.id ? 'selected' : ''}>${escapeHtml(c.nama)} (${escapeHtml(c.prodi || '-')}${c.cohort ? ' • ' + escapeHtml(c.cohort) : ''})</option>`).join('')}
+                          </select>
+                        </div>` : ''}
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>` : ''}
+
+          ${plan.unmatched && plan.unmatched.length > 0 ? `
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+              <b>Tidak ditemukan di database:</b> ${plan.unmatched.map(escapeHtml).join(', ')}
+            </div>` : ''}
+        `;
       };
     })();
   </script>
