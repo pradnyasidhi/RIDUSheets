@@ -12905,5 +12905,234 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       };
     })();
   </script>
+<!-- ========================================================================
+       CLEAN EMPTY SUB TITLE DISPLAY (HAPUS KETERANGAN DALAM KURUNG JIKA TANPA SUB)
+       ======================================================================== -->
+  <script>
+    (function initHideEmptySubLabels() {
+      function cleanEmptySubText(str) {
+        const s = String(str || '').trim();
+        return (s === 'Tabel Utama' || s === 'Utama') ? '' : s;
+      }
+
+      // 1) Pastikan recomputeAnalytics mengosongkan sectionTitle jika tanpa judul Sub
+      const _prevRecompute = window.recomputeAnalytics;
+      window.recomputeAnalytics = function () {
+        _prevRecompute();
+        const stripRec = (r) => {
+          if (r && typeof r === 'object') r.sectionTitle = cleanEmptySubText(r.sectionTitle);
+        };
+        ui.analytics.personHistory?.forEach(arr => arr.forEach(stripRec));
+        ui.analytics.allConflictPairs?.forEach(arr => arr.forEach(stripRec));
+        ui.analytics.conflictsBySheet?.forEach(arr => arr.forEach(c => (c.others || []).forEach(stripRec)));
+        ui.analytics.tabDuplicates?.forEach(m => m.forEach(arr => arr.forEach(stripRec)));
+        ui.analytics.workbookDuplicates?.forEach(m => m.forEach(arr => arr.forEach(stripRec)));
+      };
+
+      // 2) Modal Detail Konflik Jadwal: tampilkan "(NAMA SUB)" hanya jika ada judul Sub
+      window.openConflictDetailModal = function (focusPersonKey = null) {
+        const sh = getActiveSheet();
+        const conflicts = ui.analytics.conflictsBySheet.get(sh.id) || [];
+        const filtered = focusPersonKey ? conflicts.filter(c => c.personKey === focusPersonKey) : conflicts;
+
+        const html = filtered.length === 0
+          ? `<p class="text-xs text-sheets-greenDark">Tidak ada konflik jadwal pada tab ini.</p>`
+          : filtered.map(c => `
+              <div class="p-3 rounded-xl bg-red-50 border border-red-200 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-red-900">⚠️ ${escapeHtml(c.personName)}</span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">📅 ${formatShortDateId(c.date)}</span>
+                </div>
+                <div class="text-[11px] text-red-800">Terdaftar bersamaan pada kegiatan lain:</div>
+                <div class="space-y-1">
+                  ${c.others.map(o => {
+                    const subLabel = cleanEmptySubText(o.sectionTitle);
+                    return `
+                      <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-red-100 text-[11px]">
+                        <span><b>${escapeHtml(o.workbookName)}</b> → ${escapeHtml(o.sheetName)}${subLabel ? ` (${escapeHtml(subLabel)})` : ''}</span>
+                        <button onclick="closeModal(); openWorkbook('${o.workbookId}', '${o.sheetId}');" class="text-sheets-blue font-semibold hover:underline ml-2">Buka</button>
+                      </div>`;
+                  }).join('')}
+                </div>
+              </div>
+            `).join('');
+
+        openModal(
+          `Validasi Konflik Jadwal — ${sh.tabName}`,
+          `<div class="space-y-2.5">${html}</div>`,
+          `<button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white">Mengerti</button>`
+        );
+      };
+
+      // 3) Modal Riwayat Penugasan: sembunyikan "Sub: ..." jika tidak ada judul Sub
+      window.openPersonHistoryModal = function (personId) {
+        const person = appData.database.find(p => p.id === personId);
+        if (!person) return;
+        const ck = typeof getCanonicalKeyForDbPerson === 'function' ? getCanonicalKeyForDbPerson(person) : null;
+        const history = ui.analytics.personHistory.get(personId) || (ck ? ui.analytics.personHistory.get(ck) : []) || [];
+
+        const rowsHtml = history.length === 0
+          ? `<div class="p-4 text-center rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+               Personel ini <b>belum pernah ditugaskan</b> di dokumen manapun. Sangat disarankan untuk diprioritaskan demi pemerataan tugas!
+             </div>`
+          : `<div class="space-y-2">${history.map((h, i) => {
+              const subLabel = cleanEmptySubText(h.sectionTitle);
+              const metaParts = [
+                subLabel ? `Sub: <b>${escapeHtml(subLabel)}</b>` : '',
+                h.bagian ? `Bagian: <b>${escapeHtml(h.bagian)}</b>` : '',
+                h.date ? `📅 ${formatShortDateId(h.date)}` : ''
+              ].filter(Boolean);
+
+              return `
+                <div class="p-3 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-gray-800 truncate">${i + 1}. ${escapeHtml(h.workbookName)} → ${escapeHtml(h.sheetName)}</div>
+                    ${metaParts.length > 0 ? `<div class="text-[11px] text-gray-500 mt-0.5">${metaParts.join(' • ')}</div>` : ''}
+                  </div>
+                  <button onclick="closeModal(); openWorkbook('${h.workbookId}', '${h.sheetId}');" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white border border-gray-300 text-sheets-blue hover:bg-blue-50">Buka</button>
+                </div>`;
+            }).join('')}</div>`;
+
+        openModal(
+          `Riwayat Penugasan: ${person.nama}`,
+          `
+            <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-gray-100 text-xs">
+              <span class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full font-bold ${getDutyBadgeClass(history.length)}">Total: ${history.length}x Penugasan</span>
+              <span class="text-gray-500">${escapeHtml(person.prodi || '')} • ${escapeHtml(person.cohort || '')} • ${escapeHtml(person.pangkat || '')}</span>
+            </div>
+            ${rowsHtml}
+          `,
+          `<button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white">Tutup</button>`
+        );
+      };
+
+      // 4) Bersihkan keterangan kosong pada Pemerataan Tugas & Modal Hapus Ganda / Jawaban AI
+      const _prevRenderFairness = window.renderFairnessView;
+      window.renderFairnessView = function () {
+        _prevRenderFairness();
+        const box = document.getElementById('fv-conflicts-box');
+        if (box && !box.classList.contains('hidden')) {
+          box.innerHTML = box.innerHTML.replace(/\s*\((?:Tabel Utama|Utama)?\)/g, '');
+        }
+      };
+
+      const _prevOpenModal = window.openModal;
+      window.openModal = function (title, bodyHtml, footerHtml) {
+        const cleanedBody = String(bodyHtml || '')
+          .replace(/\s*\((?:Tabel Utama|Utama)?\)/g, '')
+          .replace(/<span[^>]*>\s*Sub:\s*(?:Tabel Utama|Utama)?\s*<\/span>/gi, '');
+        _prevOpenModal(title, cleanedBody, footerHtml);
+      };
+
+      const _prevRenderAiPreview = window.renderAiPreview;
+      window.renderAiPreview = function () {
+        _prevRenderAiPreview();
+        const ansBox = document.getElementById('ai-answer-box');
+        if (ansBox) {
+          ansBox.innerHTML = ansBox.innerHTML
+            .replace(/\s*›\s*Sub\s+(?:Tabel Utama|Utama)\b/gi, '')
+            .replace(/\s*\((?:Tabel Utama|Utama)?\)/g, '');
+        }
+      };
+    })();
+  </script>
+<!-- ========================================================================
+       FIX KONFLIK JADWAL: HANYA BENTROK LINTAS DOKUMEN (TANGGAL GIAT SAMA)
+       ======================================================================== -->
+  <script>
+    (function initCrossDocumentConflictOnly() {
+      let _canonCacheRef = null;
+      let _canonCacheLen = -1;
+      let _canonById = new Map();
+
+      function getCanonKeyFast(personId) {
+        const db = appData.database || [];
+        if (_canonCacheRef !== db || _canonCacheLen !== db.length) {
+          _canonById = new Map();
+          for (let i = 0; i < db.length; i++) {
+            const p = db[i];
+            const ck = typeof getCanonicalKeyForDbPerson === 'function' ? getCanonicalKeyForDbPerson(p) : p.id;
+            _canonById.set(p.id, ck);
+          }
+          _canonCacheRef = db;
+          _canonCacheLen = db.length;
+        }
+        return _canonById.get(personId) || null;
+      }
+
+      // 1) Cek konflik per personel (badge panel Database & Autocomplete): khusus dokumen lain di tanggal sama
+      window.checkPersonConflictForSheet = function (personId, targetSheet, targetWorkbook) {
+        const date = targetSheet?.eventDate || targetWorkbook?.eventDate || '';
+        if (!date || !targetWorkbook) return [];
+        const histMap = ui.analytics?.personHistory;
+        if (!histMap) return [];
+        const ck = getCanonKeyFast(personId);
+        const hist = histMap.get(personId) || (ck ? histMap.get(ck) : null);
+        if (!hist || hist.length === 0) return [];
+        return hist.filter(h => h.date === date && h.workbookId !== targetWorkbook.id);
+      };
+
+      // 2) Hitung ulang konflik jadwal pada recomputeAnalytics khusus antar dokumen berbeda
+      const _prevRecompute = window.recomputeAnalytics;
+      window.recomputeAnalytics = function () {
+        _prevRecompute();
+
+        const seenRowIds = new Set();
+        const datePersonMap = new Map();
+
+        ui.analytics.personHistory?.forEach(arr => {
+          for (let i = 0; i < arr.length; i++) {
+            const r = arr[i];
+            if (!r || !r.date || seenRowIds.has(r.rowId)) continue;
+            seenRowIds.add(r.rowId);
+            const dpKey = `${r.date}__${r.canonKey || r.personKey}`;
+            let list = datePersonMap.get(dpKey);
+            if (!list) { list = []; datePersonMap.set(dpKey, list); }
+            list.push(r);
+          }
+        });
+
+        const conflictsBySheet = new Map();
+        const conflictsByWorkbook = new Map();
+        const wbSeenConflictKey = new Map();
+        const allConflictPairs = [];
+
+        datePersonMap.forEach(recs => {
+          // Hanya dianggap bentrok jika muncul di > 1 DOKUMEN berbeda pada tanggal giat yang sama
+          const distinctWorkbooks = new Set(recs.map(r => r.workbookId));
+          if (distinctWorkbooks.size > 1) {
+            allConflictPairs.push(recs);
+            recs.forEach(r => {
+              // Tampilkan hanya konflik yang berasal dari dokumen lain
+              const others = recs.filter(o => o.workbookId !== r.workbookId);
+              let arr = conflictsBySheet.get(r.sheetId);
+              if (!arr) { arr = []; conflictsBySheet.set(r.sheetId, arr); }
+              if (!arr.some(item => item.personKey === r.personKey && item.date === r.date)) {
+                arr.push({
+                  personKey: r.personKey,
+                  personName: r.personName,
+                  date: r.date,
+                  others
+                });
+              }
+
+              let wbSet = wbSeenConflictKey.get(r.workbookId);
+              if (!wbSet) { wbSet = new Set(); wbSeenConflictKey.set(r.workbookId, wbSet); }
+              const uniqueKey = `${r.personKey}__${r.date}`;
+              if (!wbSet.has(uniqueKey)) {
+                wbSet.add(uniqueKey);
+                conflictsByWorkbook.set(r.workbookId, (conflictsByWorkbook.get(r.workbookId) || 0) + 1);
+              }
+            });
+          }
+        });
+
+        ui.analytics.conflictsBySheet = conflictsBySheet;
+        ui.analytics.conflictsByWorkbook = conflictsByWorkbook;
+        ui.analytics.allConflictPairs = allConflictPairs;
+        ui.analytics.totalConflictCount = allConflictPairs.length;
+      };
+    })();
+  </script>
 </body>
 </html>
