@@ -11,6 +11,17 @@
   <!-- xlsx-js-style: Drop-in SheetJS dengan dukungan penuh Border Hitam, Bold, Alignment & Merge saat Export Excel -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 
+<!-- PDF.js untuk Import Tabel dari PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+
+  <!-- Mammoth.js untuk Import Tabel dari Word / Docs (.docx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
   <!-- Google Fonts: Google Sans (Nuansa UI Google Sheets) + Fallback Geometri -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -287,6 +298,44 @@
       #sheet-scroll-container { overflow: visible !important; }
       body { background: white !important; }
     }
+/* Smooth Hold & Drag-to-Select Baris Tabel */
+    #sheet-scroll-container.row-drag-selecting {
+      touch-action: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      cursor: ns-resize;
+    }
+    #sheet-scroll-container.table-select-active td.sheet-row-num,
+    #sheet-scroll-container.table-select-active td.table-row-check-cell,
+    #sheet-scroll-container.table-select-active td.row-drag-handle {
+      touch-action: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      cursor: pointer;
+    }
+    .sheet-table td.sheet-row-num,
+    .sheet-table td.black-data-cell,
+    .sheet-table td.table-row-check-cell {
+      transition: background-color 0.08s ease, color 0.08s ease;
+    }
+    .sheet-table tr.row-drag-selected td.black-data-cell:not(.sheet-cell-conflict):not(.sheet-cell-dup) {
+      background-color: #e8f0fe !important;
+    }
+    .sheet-table tr.row-drag-selected td.sheet-row-num {
+      background-color: #1a73e8 !important;
+      color: #ffffff !important;
+      font-weight: 700;
+    }
+    .sheet-table tr.row-drag-selected td.table-row-check-cell {
+      background-color: #d2e3fc !important;
+    }
+    @keyframes rowHoldFlash {
+      0% { background-color: #d2e3fc; }
+      100% { background-color: #e8f0fe; }
+    }
+    .sheet-table tr.row-holding td.black-data-cell {
+      animation: rowHoldFlash 0.28s ease-out;
+    }
   </style>
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none sm:select-auto">
@@ -429,7 +478,12 @@
       <section class="max-w-5xl mx-auto px-3 sm:px-4 py-5 sm:py-6">
         <!-- Toolbar Daftar Dokumen -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-gray-100">
-          <div class="text-sm font-semibold text-gray-800">Daftar Dokumen</div>
+          <div class="flex items-center gap-2">
+            <div class="text-sm font-semibold text-gray-800">Daftar Dokumen</div>
+            <button onclick="toggleHomeSelectMode()" id="btn-home-multi-toggle" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 transition">
+              Pilih Banyak
+            </button>
+          </div>
           <div class="flex items-center gap-2 text-xs text-gray-600">
             <select id="home-sort-select" onchange="renderHomeView()" class="bg-transparent hover:bg-gray-100 px-2.5 py-1.5 rounded-md outline-none cursor-pointer font-medium">
               <option value="recent">Terakhir dibuka</option>
@@ -440,6 +494,18 @@
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
             </button>
           </div>
+        </div>
+
+        <!-- Bar Aksi Hapus Multiple Dokumen -->
+        <div id="home-multi-bar" class="hidden mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="font-bold text-red-700"><span id="home-selected-count">0</span> dokumen dipilih</span>
+            <button onclick="selectAllHomeWorkbooks()" class="text-sheets-blue hover:underline font-medium">Pilih Semua</button>
+            <button onclick="clearHomeSelectMode()" class="text-gray-600 hover:underline font-medium">Batal</button>
+          </div>
+          <button onclick="confirmDeleteSelectedWorkbooks()" id="btn-delete-selected-wbs" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-40">
+            Hapus Terpilih
+          </button>
         </div>
 
         <!-- Container Dokumen Dikelompokkan Waktu -->
@@ -474,14 +540,20 @@
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a5 5 0 00-5 5v2M21 10l-5-5M21 10l-5 5"/></svg>
           </button>
         </div>
+
+<button onclick="openAiInputModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white hover:from-blue-700 hover:to-sky-600 transition whitespace-nowrap shadow-xs" title="Tanya 5W+1H atau input/edit data Database Master dengan AI">
+          <span>✨ RIDU Intelligence</span>
+        </button>
+
         <button onclick="openPersonModal(null)" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark transition whitespace-nowrap">+ Personel</button>
+
         <button onclick="openAddDbLabelModal()" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-sheets-blue hover:bg-blue-100 transition whitespace-nowrap">+ Label Kolom</button>
         <button onclick="openRefreshDatabaseModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition whitespace-nowrap" title="Force Restart / Sinkronkan Database dari GitHub atau Device Lain">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Refresh</span>
         </button>
-        <button onclick="openUploadModal()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition whitespace-nowrap" title="Ganti / Import 1 File Database Master (Excel / CSV)">Ganti Database</button>
-        <button onclick="exportDatabaseToExcel()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-sheets-greenLight text-sheets-greenDark hover:bg-green-200/70 transition whitespace-nowrap" title="Unduh Database Master ke Excel">Export DB (.xlsx)</button>
+        <button onclick="openUploadModal()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition whitespace-nowrap" title="Ganti / Import 1 File Database Master (Excel / CSV)">Import Data</button>
+        <button onclick="exportDatabaseToExcel()" class="px-3 py-1.5 rounded-full text-xs font-medium bg-sheets-greenLight text-sheets-greenDark hover:bg-green-200/70 transition whitespace-nowrap" title="Unduh Database Master ke Excel">Export Data (.xlsx)</button>
       </div>
     </header>
 
@@ -763,6 +835,24 @@
             Rapikan Kosong
           </button>
 
+<span class="h-4 w-px bg-gray-300 mx-0.5 shrink-0"></span>
+
+          <button onclick="openCopyTableMenuModal()" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium text-gray-700 hover:bg-gray-200/80 whitespace-nowrap transition" title="Salin baris / Sub / seluruh sheet untuk ditempel ke sheet lain">
+            Salin
+          </button>
+
+          <button id="btn-paste-sheet" onclick="pasteSheetClipboard()" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium text-gray-700 hover:bg-gray-200/80 whitespace-nowrap transition disabled:opacity-40" title="Tempel data dari sheet lain ke sheet aktif">
+            Tempel <span id="paste-count-badge" class="hidden px-1.5 py-0.2 rounded-full bg-sheets-blue text-white text-[10px] font-bold">0</span>
+          </button>
+
+          <button id="btn-dedup-toolbar" onclick="openDeduplicateModal('workbook')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-gray-300 text-gray-700 hover:bg-amber-50 hover:border-amber-300 whitespace-nowrap transition" title="Cek & hapus data ganda lintas sheet">
+            Cek Ganda <span id="dup-count-badge" class="px-1.5 py-0.2 rounded-full bg-gray-200 text-gray-700 text-[10px] font-bold">0</span>
+          </button>
+
+          <button id="btn-table-select-mode" onclick="toggleTableSelectMode()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-white border border-gray-300 text-gray-700 hover:border-sheets-blue hover:text-sheets-blue whitespace-nowrap transition" title="Pilih banyak baris untuk dihapus atau disalin sekaligus">
+            Pilih Baris
+          </button>
+
           <button onclick="openFairnessView()" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium text-sheets-blue hover:bg-blue-100/70 whitespace-nowrap transition">
             Pemerataan
           </button>
@@ -805,6 +895,34 @@
           </button>
         </div>
 
+<!-- Banner Peringatan Data Ganda (Tab & Lintas Sheet) -->
+        <div id="duplicate-banner" class="no-print hidden px-3.5 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 text-xs text-amber-900 min-w-0">
+            <span class="w-5 h-5 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center text-[11px] shrink-0">2x</span>
+            <span id="duplicate-banner-text" class="truncate font-medium"></span>
+          </div>
+          <button onclick="openDeduplicateModal('workbook')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-amber-600 text-white hover:bg-amber-700 transition">
+            Hapus Ganda
+          </button>
+        </div>
+
+        <!-- Bar Aksi Multi-Select Baris Tabel -->
+        <div id="table-multi-bar" class="no-print hidden px-3.5 py-2 bg-sheets-blueLight border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="font-bold text-sheets-blue"><span id="table-selected-count">0</span> baris dipilih</span>
+            <button onclick="selectAllTableRows()" class="text-sheets-blue hover:underline font-medium">Pilih Semua</button>
+            <button onclick="clearTableRowSelection(true)" class="text-gray-600 hover:underline font-medium">Batal</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="copySelectedRowsToClipboard()" id="btn-copy-selected-rows" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-sheets-blue border border-blue-300 hover:bg-blue-50 disabled:opacity-40">
+              Salin Terpilih
+            </button>
+            <button onclick="deleteSelectedTableRows()" id="btn-delete-selected-rows" class="px-3 py-1 rounded-full text-xs font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-40">
+              Hapus Terpilih
+            </button>
+          </div>
+        </div>
+
         <!-- Bar Ringkasan Tab & Target Sub Aktif -->
         <div class="no-print px-3 py-1.5 bg-gray-50/80 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
           <div class="flex items-center gap-2 min-w-0">
@@ -815,7 +933,11 @@
           </div>
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] text-gray-500">Sub aktif:</span>
-            <select id="active-section-select" onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white border border-sheets-green/60 text-sheets-greenDark rounded-md px-2 py-0.5 outline-none max-w-[155px] truncate"></select>
+            <select id="active-section-select" 
+<button id="btn-restore-sub-title" onclick="restoreSectionTitle(ui.activeSectionId)" class="hidden px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-sheets-greenDark border border-green-300 hover:bg-green-100 whitespace-nowrap transition" title="Tampilkan kembali judul Sub pada tabel ini">
+              + Judul Sub
+            </button>
+onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white border border-sheets-green/60 text-sheets-greenDark rounded-md px-2 py-0.5 outline-none max-w-[155px] truncate"></select>
           </div>
         </div>
 
@@ -1334,12 +1456,12 @@
       const container = document.getElementById('toast-container');
       const toast = document.createElement('div');
       const colors = {
-        success: 'bg-gray-900 text-white border-l-4 border-sheets-green',
-        info: 'bg-gray-900 text-white border-l-4 border-sheets-blue',
-        warning: 'bg-amber-900 text-white border-l-4 border-amber-400',
-        error: 'bg-red-900 text-white border-l-4 border-red-400'
+        success: 'bg-gray-100 text-gray-800 border border-gray-300 border-l-4 border-l-sheets-green',
+        info: 'bg-gray-100 text-gray-800 border border-gray-300 border-l-4 border-l-sheets-blue',
+        warning: 'bg-gray-100 text-gray-800 border border-gray-300 border-l-4 border-l-amber-500',
+        error: 'bg-gray-100 text-red-700 border border-gray-300 border-l-4 border-l-red-600'
       };
-      toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-lg shadow-xl text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-200 opacity-0 translate-y-2 max-w-[90vw]`;
+      toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-lg shadow-lg text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-200 opacity-0 translate-y-2 max-w-[90vw]`;
       toast.textContent = message;
       container.appendChild(toast);
 
@@ -3696,16 +3818,7 @@
       persistState();
       renderEditorAll();
 
-      if (conflictNames.length > 0) {
-        showToast(`⚠️ ${addedCount} masuk ke "${sec.title}", NAMUN ${conflictNames.length} orang bentrok jadwal di tanggal yang sama!`, 'error');
-      } else if (dupNames.length === 1 && addedCount === 1) {
-        showToast(`${dupNames[0]} sudah terdaftar di tab ini!`, 'warning');
-      } else if (dupNames.length > 0) {
-        showToast(`${addedCount} masuk ke "${sec.title}" (⚠️ ${dupNames.length} nama ganda di tab ini!)`, 'warning');
-      } else if (addedCount > 0) {
-        showToast(`${addedCount} personel dimasukkan ke Sub "${sec.title || 'Utama'}"`, 'success');
-      }
-    }
+     }
 
     /* =========================================================================
        9. EXPORT EXCEL (XLSX-JS-STYLE) & DOCS (.DOC)
@@ -8355,6 +8468,2714 @@
       await tryAutoLoadGitHubDatabase();
       initUndoHistory();
     });
+  </script>
+<!-- ========================================================================
+       RIDUSHEETS UPGRADE PATCH (7 PERBAIKAN TERPADU)
+       ======================================================================== -->
+  <script>
+    (function initRiduUpgrades() {
+      const CLIPBOARD_STORAGE_KEY = 'ridusheets_clipboard_v1';
+
+      // Tambahan state UI
+      ui.tableSelectMode = false;
+      ui.selectedRowKeys = new Set();
+      ui.lastSelectedRowIdx = -1;
+      ui.homeSelectMode = false;
+      ui.selectedWorkbookIds = new Set();
+      ui.sheetClipboard = loadSheetClipboard();
+      ui.dedupState = null;
+
+      function loadSheetClipboard() {
+        try {
+          const raw = localStorage.getItem(CLIPBOARD_STORAGE_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+      }
+
+      function saveSheetClipboard(payload) {
+        ui.sheetClipboard = payload;
+        try {
+          if (payload) localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify(payload));
+          else localStorage.removeItem(CLIPBOARD_STORAGE_KEY);
+        } catch (e) {}
+        updatePasteToolbarBadge();
+      }
+
+      window.updatePasteToolbarBadge = function () {
+        const badge = document.getElementById('paste-count-badge');
+        const btn = document.getElementById('btn-paste-sheet');
+        const clip = loadSheetClipboard();
+        ui.sheetClipboard = clip;
+        const count = clip ? (clip.sections || []).reduce((s, sec) => s + (sec.rows?.length || 0), 0) : 0;
+        if (badge) {
+          badge.textContent = count;
+          badge.classList.toggle('hidden', count === 0);
+        }
+        if (btn) btn.disabled = count === 0;
+      };
+
+      /* =======================================================================
+         PERBAIKAN 3: SISTEM PENGECEKAN GANDA AKURAT (CANONICAL 2-PASS ENGINE)
+         ======================================================================= */
+      window.normalizeNimKey = function (val) {
+        const cleaned = String(val || '').trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        if (cleaned.length < 4) return '';
+        return /^\d+$/.test(cleaned) ? cleaned.replace(/^0+/, '') || cleaned : cleaned;
+      };
+
+      window.normalizePersonNameKey = function (val) {
+        const stripped = typeof stripCadetPrefix === 'function' ? stripCadetPrefix(val) : String(val || '');
+        return String(stripped || val || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      };
+
+      window.detectSheetNameNimCols = function (sh) {
+        const cols = sh?.columns || [];
+        const namaCol =
+          cols.find(c => c.dbKey === 'nama') ||
+          cols.find(c => classifyImportHeaderCanonical(c.label) === 'nama') ||
+          cols[0] || null;
+        const nimCol =
+          cols.find(c => c.dbKey === 'nim') ||
+          cols.find(c => classifyImportHeaderCanonical(c.label) === 'nim') || null;
+        return { namaCol, nimCol };
+      };
+
+      function buildDbLookup() {
+        const byId = new Map();
+        const byNim = new Map();
+        const byName = new Map();
+        (appData.database || []).forEach(p => {
+          byId.set(p.id, p);
+          const nNim = normalizeNimKey(p.nim);
+          const nName = normalizePersonNameKey(p.nama);
+          if (nNim) byNim.set(nNim, p);
+          if (nName) {
+            if (!byName.has(nName)) byName.set(nName, []);
+            byName.get(nName).push(p);
+          }
+        });
+        return { byId, byNim, byName };
+      }
+
+      window.getCanonicalKeyForDbPerson = function (person) {
+        if (!person) return null;
+        const nNim = normalizeNimKey(person.nim);
+        if (nNim) return 'nim:' + nNim;
+        const nName = normalizePersonNameKey(person.nama);
+        if (nName) return 'name:' + nName;
+        return person.id || null;
+      };
+
+      window.resolvePersonKeyFromRow = function (row, sheet) {
+        if (ui.analytics?.rowCanonKeyMap?.has(row.id)) {
+          return ui.analytics.rowCanonKeyMap.get(row.id);
+        }
+        const db = buildDbLookup();
+        const { namaCol, nimCol } = detectSheetNameNimCols(sheet);
+        let nNim = nimCol ? normalizeNimKey(row.cells?.[nimCol.id]) : '';
+        let nName = namaCol ? normalizePersonNameKey(row.cells?.[namaCol.id]) : '';
+        let dbPerson = (row.personId && db.byId.get(row.personId)) || null;
+        if (!dbPerson && nNim) dbPerson = db.byNim.get(nNim) || null;
+        if (!dbPerson && nName && db.byName.get(nName)?.length === 1) dbPerson = db.byName.get(nName)[0];
+        if (dbPerson) {
+          if (!nNim) nNim = normalizeNimKey(dbPerson.nim);
+          if (!nName) nName = normalizePersonNameKey(dbPerson.nama);
+        }
+        if (nNim) return 'nim:' + nNim;
+        if (nName) return 'name:' + nName;
+        return row.personId || null;
+      };
+
+      window.getAllPersonIdsInSheet = function (sheet, excludeRowId = null) {
+        const keys = new Set();
+        const db = buildDbLookup();
+        (sheet?.sections || []).forEach(sec => {
+          (sec.rows || []).forEach(r => {
+            if (r.id === excludeRowId || !isRowHasContent(r)) return;
+            if (r.personId) keys.add(r.personId);
+            const ck = resolvePersonKeyFromRow(r, sheet);
+            if (ck) keys.add(ck);
+            // Petakan juga ke semua ID database yang cocok agar badge "✓ Masuk" & autocomplete akurat
+            const { namaCol, nimCol } = detectSheetNameNimCols(sheet);
+            const nNim = nimCol ? normalizeNimKey(r.cells?.[nimCol.id]) : '';
+            const nName = namaCol ? normalizePersonNameKey(r.cells?.[namaCol.id]) : '';
+            if (nNim && db.byNim.has(nNim)) keys.add(db.byNim.get(nNim).id);
+            if (nName && db.byName.has(nName)) db.byName.get(nName).forEach(p => keys.add(p.id));
+          });
+        });
+        return keys;
+      };
+
+      window.recomputeAnalytics = function () {
+        const db = buildDbLookup();
+        const nameToNim = new Map();
+
+        // Inisialisasi peta nama -> NIM dari Database Master (untuk nama unik)
+        db.byName.forEach((people, nName) => {
+          if (people.length === 1) {
+            const nNim = normalizeNimKey(people[0].nim);
+            if (nNim) nameToNim.set(nName, nNim);
+          }
+        });
+
+        // PASS 1: Kumpulkan seluruh baris terisi & bangun jembatan nama <-> NIM
+        const rawEntries = [];
+        (appData.workbooks || []).forEach(wb => {
+          (wb.sheets || []).forEach(sh => {
+            const effectiveDate = sh.eventDate || wb.eventDate || '';
+            const { namaCol, nimCol } = detectSheetNameNimCols(sh);
+            const bagianCol = sh.columns.find(c =>
+              c.label.toUpperCase().includes('BAGIAN') ||
+              c.label.toUpperCase().includes('TUGAS') ||
+              c.label.toUpperCase().includes('KET')
+            );
+
+            (sh.sections || []).forEach((sec, secIdx) => {
+              let rowNoInSec = 0;
+              (sec.rows || []).forEach(row => {
+                if (!isRowHasContent(row)) return;
+                rowNoInSec++;
+
+                const rawName = namaCol ? String(row.cells?.[namaCol.id] || '').trim() : '';
+                const rawNim = nimCol ? String(row.cells?.[nimCol.id] || '').trim() : '';
+                let nNim = normalizeNimKey(rawNim);
+                let nName = normalizePersonNameKey(rawName);
+
+                let dbPerson = (row.personId && db.byId.get(row.personId)) || null;
+                if (!dbPerson && nNim) dbPerson = db.byNim.get(nNim) || null;
+                if (!dbPerson && nName && db.byName.get(nName)?.length === 1) {
+                  dbPerson = db.byName.get(nName)[0];
+                }
+                if (dbPerson) {
+                  if (!nNim) nNim = normalizeNimKey(dbPerson.nim);
+                  if (!nName) nName = normalizePersonNameKey(dbPerson.nama);
+                }
+
+                if (nName && nNim && !nameToNim.has(nName)) {
+                  nameToNim.set(nName, nNim);
+                }
+
+                rawEntries.push({
+                  wb, sh, sec, secIdx, row, rowNoInSec,
+                  effectiveDate, rawName, rawNim, nNim, nName,
+                  dbPersonId: dbPerson ? dbPerson.id : (row.personId || null),
+                  bagian: bagianCol ? String(row.cells?.[bagianCol.id] || '').trim() : ''
+                });
+              });
+            });
+          });
+        });
+
+        // PASS 2: Tetapkan Canonical Key yang konsisten + fuzzy-link nama mirip (1 typo / urutan kata tertukar) per workbook
+        const personHistory = new Map();
+        const datePersonMap = new Map();
+        const rowCanonKeyMap = new Map();
+        const tabOccurrences = new Map();       // sheetId -> Map<canonKey, rec[]>
+        const workbookOccurrences = new Map();  // wbId -> Map<canonKey, rec[]>
+        const wbNameKeyPool = new Map();        // wbId -> Array<{ key, nName, sortedTokens }>
+
+        rawEntries.forEach(e => {
+          let canonKey = '';
+          if (e.nNim) {
+            canonKey = 'nim:' + e.nNim;
+          } else if (e.nName && nameToNim.has(e.nName)) {
+            canonKey = 'nim:' + nameToNim.get(e.nName);
+          } else if (e.nName) {
+            // Cek kemiripan nama (urutan kata tertukar atau 1 huruf typo pada nama >= 8 karakter) di workbook yang sama
+            const sortedTok = e.nName.split(' ').filter(Boolean).sort().join(' ');
+            const pool = wbNameKeyPool.get(e.wb.id) || [];
+            const near = pool.find(item =>
+              item.sortedTokens === sortedTok ||
+              (e.nName.length >= 8 && item.nName.length >= 8 && calcEditDistance(e.nName, item.nName, 1) <= 1)
+            );
+            canonKey = near ? near.key : ('name:' + e.nName);
+          } else if (e.dbPersonId) {
+            canonKey = e.dbPersonId;
+          }
+          if (!canonKey) return;
+
+          if (e.nName) {
+            if (!wbNameKeyPool.has(e.wb.id)) wbNameKeyPool.set(e.wb.id, []);
+            const pool = wbNameKeyPool.get(e.wb.id);
+            if (!pool.some(x => x.key === canonKey && x.nName === e.nName)) {
+              pool.push({ key: canonKey, nName: e.nName, sortedTokens: e.nName.split(' ').filter(Boolean).sort().join(' ') });
+            }
+          }
+
+          rowCanonKeyMap.set(e.row.id, canonKey);
+
+          const rec = {
+            canonKey,
+            personKey: canonKey,
+            dbPersonId: e.dbPersonId,
+            personName: e.rawName || (e.dbPersonId && db.byId.get(e.dbPersonId)?.nama) || '(Tanpa Nama)',
+            nim: e.rawNim || (e.dbPersonId && db.byId.get(e.dbPersonId)?.nim) || '',
+            workbookId: e.wb.id,
+            workbookName: e.wb.name,
+            sheetId: e.sh.id,
+            sheetName: e.sh.tabName,
+            sectionId: e.sec.id,
+            sectionTitle: (!e.sec.hideTitle && e.sec.title) ? e.sec.title : 'Tabel Utama',
+            rowId: e.row.id,
+            rowNoInSec: e.rowNoInSec,
+            date: e.effectiveDate,
+            bagian: e.bagian,
+            filledScore: Object.values(e.row.cells || {}).filter(v => String(v || '').trim() !== '').length + (e.bagian ? 2 : 0)
+          };
+
+          // Simpan riwayat berdasarkan canonKey DAN dbPersonId agar Pemerataan & Statistik tetap sinkron
+          const histKeys = new Set([canonKey]);
+          if (e.dbPersonId) histKeys.add(e.dbPersonId);
+          histKeys.forEach(hk => {
+            if (!personHistory.has(hk)) personHistory.set(hk, []);
+            personHistory.get(hk).push(rec);
+          });
+
+          if (!tabOccurrences.has(e.sh.id)) tabOccurrences.set(e.sh.id, new Map());
+          const tMap = tabOccurrences.get(e.sh.id);
+          if (!tMap.has(canonKey)) tMap.set(canonKey, []);
+          tMap.get(canonKey).push(rec);
+
+          if (!workbookOccurrences.has(e.wb.id)) workbookOccurrences.set(e.wb.id, new Map());
+          const wMap = workbookOccurrences.get(e.wb.id);
+          if (!wMap.has(canonKey)) wMap.set(canonKey, []);
+          wMap.get(canonKey).push(rec);
+
+          if (e.effectiveDate) {
+            const dpKey = `${e.effectiveDate}__${canonKey}`;
+            if (!datePersonMap.has(dpKey)) datePersonMap.set(dpKey, []);
+            datePersonMap.get(dpKey).push(rec);
+          }
+        });
+
+        // Saring hanya grup duplikasi (>= 2 kemunculan)
+        const tabDuplicates = new Map();
+        tabOccurrences.forEach((m, shId) => {
+          const dups = new Map();
+          m.forEach((arr, k) => { if (arr.length > 1) dups.set(k, arr); });
+          tabDuplicates.set(shId, dups);
+        });
+
+        const workbookDuplicates = new Map();
+        workbookOccurrences.forEach((m, wbId) => {
+          const dups = new Map();
+          m.forEach((arr, k) => { if (arr.length > 1) dups.set(k, arr); });
+          workbookDuplicates.set(wbId, dups);
+        });
+
+        // Deteksi Konflik Jadwal (tanggal sama di > 1 tab berbeda)
+        const conflictsBySheet = new Map();
+        const conflictsByWorkbook = new Map();
+        const allConflictPairs = [];
+
+        datePersonMap.forEach(recs => {
+          const distinctSheets = new Set(recs.map(r => `${r.workbookId}::${r.sheetId}`));
+          if (distinctSheets.size > 1) {
+            allConflictPairs.push(recs);
+            recs.forEach(r => {
+              const others = recs.filter(o => !(o.workbookId === r.workbookId && o.sheetId === r.sheetId));
+              if (!conflictsBySheet.has(r.sheetId)) conflictsBySheet.set(r.sheetId, []);
+              const arr = conflictsBySheet.get(r.sheetId);
+              if (!arr.some(item => item.personKey === r.personKey && item.date === r.date)) {
+                arr.push({ personKey: r.personKey, personName: r.personName, date: r.date, others });
+              }
+              conflictsByWorkbook.set(r.workbookId, (conflictsByWorkbook.get(r.workbookId) || 0) + 1);
+            });
+          }
+        });
+
+        ui.analytics = {
+          personHistory,
+          rowCanonKeyMap,
+          tabDuplicates,
+          workbookDuplicates,
+          conflictsBySheet,
+          conflictsByWorkbook,
+          allConflictPairs,
+          totalConflictCount: allConflictPairs.length
+        };
+      };
+
+      window.getPersonAssignmentCount = function (personId) {
+        const direct = ui.analytics.personHistory.get(personId);
+        if (direct) return direct.length;
+        const p = appData.database.find(x => x.id === personId);
+        const ck = getCanonicalKeyForDbPerson(p);
+        const byCk = ck ? ui.analytics.personHistory.get(ck) : null;
+        return byCk ? byCk.length : 0;
+      };
+
+      window.checkPersonConflictForSheet = function (personId, targetSheet, targetWorkbook) {
+        const date = targetSheet?.eventDate || targetWorkbook?.eventDate || '';
+        if (!date) return [];
+        const p = appData.database.find(x => x.id === personId);
+        const ck = getCanonicalKeyForDbPerson(p);
+        const hist = ui.analytics.personHistory.get(personId) || (ck ? ui.analytics.personHistory.get(ck) : []) || [];
+        return hist.filter(h => h.date === date && !(h.workbookId === targetWorkbook.id && h.sheetId === targetSheet.id));
+      };
+
+      /* =======================================================================
+         PERBAIKAN 4: FITUR HAPUS GANDA / DUPLIKASI (PILIH SHEET YANG DISISAKAN)
+         ======================================================================= */
+      window.openDeduplicateModal = function (scope = 'workbook') {
+        recomputeAnalytics();
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        if (!wb || !sh) return;
+
+        const dupMap = scope === 'sheet'
+          ? (ui.analytics.tabDuplicates.get(sh.id) || new Map())
+          : (ui.analytics.workbookDuplicates.get(wb.id) || new Map());
+
+        const groups = Array.from(dupMap.entries()).map(([canonKey, occurrences]) => {
+          // Default sisakan baris dengan data paling lengkap (atau kemunculan pertama)
+          let bestIdx = 0;
+          let bestScore = -1;
+          occurrences.forEach((occ, idx) => {
+            if (occ.filledScore > bestScore) { bestScore = occ.filledScore; bestIdx = idx; }
+          });
+          return {
+            canonKey,
+            personName: occurrences[0].personName,
+            nim: occurrences[0].nim,
+            occurrences,
+            keepIdx: bestIdx,
+            skip: false
+          };
+        }).sort((a, b) => a.personName.localeCompare(b.personName));
+
+        ui.dedupState = { scope, groups, preferredSheetId: '' };
+        renderDeduplicateModal();
+      };
+
+      window.applyGlobalKeepSheetChoice = function () {
+        const st = ui.dedupState;
+        if (!st) return;
+        const pref = document.getElementById('dedup-global-sheet')?.value || '';
+        st.preferredSheetId = pref;
+        st.groups.forEach(g => {
+          if (g.skip) return;
+          if (pref === '__first__') {
+            g.keepIdx = 0;
+          } else if (pref === '__last__') {
+            g.keepIdx = g.occurrences.length - 1;
+          } else if (pref === '__complete__') {
+            let bi = 0, bs = -1;
+            g.occurrences.forEach((o, i) => { if (o.filledScore > bs) { bs = o.filledScore; bi = i; } });
+            g.keepIdx = bi;
+          } else if (pref) {
+            const matchIdx = g.occurrences.findIndex(o => o.sheetId === pref);
+            if (matchIdx !== -1) g.keepIdx = matchIdx;
+          }
+        });
+        renderDeduplicateModal();
+        showToast('Pilihan sheet yang disisakan diterapkan ke semua grup ganda', 'info');
+      };
+
+      window.setDedupKeepChoice = function (groupIdx, occIdx) {
+        if (!ui.dedupState?.groups[groupIdx]) return;
+        ui.dedupState.groups[groupIdx].keepIdx = occIdx;
+        ui.dedupState.groups[groupIdx].skip = false;
+        renderDeduplicateModal();
+      };
+
+      window.toggleDedupSkipGroup = function (groupIdx, checked) {
+        if (!ui.dedupState?.groups[groupIdx]) return;
+        ui.dedupState.groups[groupIdx].skip = checked;
+        renderDeduplicateModal();
+      };
+
+      function renderDeduplicateModal() {
+        const st = ui.dedupState;
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        if (!st || !wb || !sh) return;
+
+        const totalRemove = st.groups.reduce((sum, g) => sum + (g.skip ? 0 : Math.max(0, g.occurrences.length - 1)), 0);
+        const totalKeep = st.groups.filter(g => !g.skip).length;
+
+        const scopeTabs = `
+          <div class="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl text-xs">
+            <button onclick="openDeduplicateModal('workbook')" class="flex-1 py-1.5 px-2.5 rounded-lg font-semibold transition ${st.scope === 'workbook' ? 'bg-white text-sheets-greenDark shadow-xs' : 'text-gray-600 hover:text-gray-800'}">
+              Semua Sheet di Dokumen (${(ui.analytics.workbookDuplicates.get(wb.id) || new Map()).size})
+            </button>
+            <button onclick="openDeduplicateModal('sheet')" class="flex-1 py-1.5 px-2.5 rounded-lg font-semibold transition ${st.scope === 'sheet' ? 'bg-white text-sheets-greenDark shadow-xs' : 'text-gray-600 hover:text-gray-800'}">
+              Hanya Tab "${escapeHtml(sh.tabName)}" (${(ui.analytics.tabDuplicates.get(sh.id) || new Map()).size})
+            </button>
+          </div>`;
+
+        if (st.groups.length === 0) {
+          openModal(
+            'Kelola & Hapus Data Ganda',
+            `
+              <div class="space-y-3">
+                ${scopeTabs}
+                <div class="p-6 text-center rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+                  <div class="text-base font-bold mb-1">✓ Tidak Ada Data Ganda</div>
+                  <p>Seluruh personel pada cakupan ini sudah unik.</p>
+                </div>
+              </div>
+            `,
+            `<button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white">Tutup</button>`
+          );
+          return;
+        }
+
+        const globalPicker = `
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2 text-xs">
+            <div class="font-bold text-amber-900">Atur Massal: Sisakan Data Ganda di Sheet Mana?</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="dedup-global-sheet" class="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-xs font-medium text-gray-800 outline-none">
+                <option value="">-- Pilih Prioritas Sheet yang Disisakan --</option>
+                ${wb.sheets.map(s => `<option value="${s.id}" ${st.preferredSheetId === s.id ? 'selected' : ''}>Sisakan di Sheet: ${escapeHtml(s.tabName)}</option>`).join('')}
+                <option value="__complete__" ${st.preferredSheetId === '__complete__' ? 'selected' : ''}>Sisakan Data Paling Lengkap (Ada Bagian)</option>
+                <option value="__first__" ${st.preferredSheetId === '__first__' ? 'selected' : ''}>Sisakan Kemunculan Pertama</option>
+                <option value="__last__" ${st.preferredSheetId === '__last__' ? 'selected' : ''}>Sisakan Kemunculan Terakhir</option>
+              </select>
+              <button onclick="applyGlobalKeepSheetChoice()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 whitespace-nowrap">
+                Terapkan ke Semua
+              </button>
+            </div>
+          </div>`;
+
+        const cardsHtml = st.groups.map((g, gi) => `
+          <div class="border ${g.skip ? 'border-gray-200 bg-gray-50/70 opacity-75' : 'border-gray-200 bg-white'} rounded-xl overflow-hidden">
+            <div class="px-3 py-2 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <span class="font-bold text-gray-900">${gi + 1}. ${escapeHtml(g.personName)}</span>
+                ${g.nim ? `<span class="ml-1.5 font-mono text-[11px] text-gray-500">${escapeHtml(g.nim)}</span>` : ''}
+                <span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${g.occurrences.length}x</span>
+              </div>
+              <label class="inline-flex items-center gap-1 text-[11px] text-gray-600 cursor-pointer shrink-0">
+                <input type="checkbox" ${g.skip ? 'checked' : ''} onchange="toggleDedupSkipGroup(${gi}, this.checked)" class="accent-gray-600" />
+                <span>Biarkan</span>
+              </label>
+            </div>
+            <div class="p-2 space-y-1.5">
+              ${g.occurrences.map((occ, oi) => {
+                const isKept = !g.skip && g.keepIdx === oi;
+                return `
+                  <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+                    g.skip
+                      ? 'border-gray-200 bg-white'
+                      : isKept
+                        ? 'border-emerald-400 bg-emerald-50/70'
+                        : 'border-red-200 bg-red-50/50 hover:bg-red-50'
+                  }">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <input type="radio" name="dedup_grp_${gi}" ${isKept ? 'checked' : ''} ${g.skip ? 'disabled' : ''} onchange="setDedupKeepChoice(${gi}, ${oi})" class="accent-sheets-green shrink-0" />
+                      <div class="min-w-0">
+                        <span class="px-1.5 py-0.5 rounded bg-gray-800 text-white text-[10px] font-bold uppercase mr-1">${escapeHtml(occ.sheetName)}</span>
+                        <span class="font-medium text-gray-800">Sub: ${escapeHtml(occ.sectionTitle)}</span>
+                        <span class="text-[11px] text-gray-500">• Baris #${occ.rowNoInSec}${occ.bagian ? ` • Bagian: <b>${escapeHtml(occ.bagian)}</b>` : ''}</span>
+                      </div>
+                    </div>
+                    ${!g.skip ? (isKept
+                      ? '<span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white">✓ DISISAKAN</span>'
+                      : '<span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700">✕ HAPUS</span>') : ''}
+                  </label>`;
+              }).join('')}
+            </div>
+          </div>
+        `).join('');
+
+        openModal(
+          `Kelola & Hapus Data Ganda (${st.groups.length} Personel)`,
+          `
+            <div class="space-y-3">
+              ${scopeTabs}
+              ${globalPicker}
+              <div class="space-y-2.5 max-h-[46vh] overflow-y-auto pr-0.5">${cardsHtml}</div>
+            </div>
+          `,
+          `
+            <div class="mr-auto text-[11px] text-gray-600">
+              Sisakan <b>${totalKeep}</b> • Hapus <b class="text-red-600">${totalRemove}</b> baris ganda
+            </div>
+            <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Batal</button>
+            <button onclick="executeDeduplication()" ${totalRemove === 0 ? 'disabled' : ''} class="px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-40">
+              Hapus ${totalRemove} Duplikasi
+            </button>
+          `
+        );
+      }
+
+      window.executeDeduplication = function () {
+        const st = ui.dedupState;
+        const wb = getActiveWorkbook();
+        if (!st || !wb) return;
+
+        const rowIdsToDelete = new Set();
+        st.groups.forEach(g => {
+          if (g.skip) return;
+          g.occurrences.forEach((occ, idx) => {
+            if (idx !== g.keepIdx) rowIdsToDelete.add(`${occ.sheetId}::${occ.sectionId}::${occ.rowId}`);
+          });
+        });
+
+        if (rowIdsToDelete.size === 0) return;
+
+        let deleted = 0;
+        wb.sheets.forEach(sh => {
+          sh.sections.forEach(sec => {
+            const before = sec.rows.length;
+            sec.rows = sec.rows.filter(r => !rowIdsToDelete.has(`${sh.id}::${sec.id}::${r.id}`));
+            deleted += before - sec.rows.length;
+            if (sec.rows.length === 0) sec.rows.push(createEmptyRowObject(sh));
+          });
+        });
+
+        wb.updatedAt = Date.now();
+        ui.dedupState = null;
+        persistState();
+        closeModal();
+        renderEditorAll();
+        showToast(`Berhasil menghapus ${deleted} baris duplikasi sesuai pilihan sheet Anda! (Ctrl+Z untuk batal)`, 'success');
+      };
+
+      /* =======================================================================
+         PERBAIKAN 5: HAPUS / SEMBUNYIKAN JUDUL SUB (OPSIONAL PER SHEET)
+         ======================================================================= */
+      window.removeSectionTitle = function (secId) {
+        const sh = getActiveSheet();
+        const sec = sh?.sections.find(s => s.id === secId);
+        if (!sec) return;
+        sec.title = '';
+        sec.hideTitle = true;
+        persistState();
+        renderEditorAll();
+        showToast('Judul Sub dihapus. Tabel kini tampil bersih tanpa Sub.', 'info');
+      };
+
+      window.restoreSectionTitle = function (secId) {
+        const sh = getActiveSheet();
+        const sec = sh?.sections.find(s => s.id === secId) || getActiveSection();
+        if (!sec) return;
+        sec.hideTitle = false;
+        if (!sec.title) sec.title = 'SUB BARU';
+        persistState();
+        renderEditorAll();
+        showToast('Judul Sub ditampilkan kembali', 'info');
+      };
+
+      // Override pembuat dokumen & tab baru agar jika judul Sub dikosongkan -> otomatis hideTitle: true
+      window.confirmCreateWorkbook = function () {
+        const name = document.getElementById('cw-name').value.trim();
+        const eventDate = document.getElementById('cw-date').value;
+        const tabNames = document.getElementById('cw-tabs').value.split(',').map(s => s.trim()).filter(Boolean);
+        const subNames = document.getElementById('cw-subs').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (!name) { showToast('Judul dokumen wajib diisi!', 'warning'); return; }
+
+        const wbId = uid('wb');
+        const sheets = (tabNames.length ? tabNames : ['SHEET 1']).map(tName => {
+          const cols = createDefaultColumns();
+          const sections = (subNames.length ? subNames : ['']).map(sTitle => {
+            const sec = { id: uid('sec'), title: formatValueCase(sTitle), hideTitle: !sTitle, rows: [] };
+            sec.rows.push(createEmptyRowObject({ columns: cols }), createEmptyRowObject({ columns: cols }));
+            return sec;
+          });
+          return { id: uid('sh'), tabName: tName.toUpperCase(), eventDate, columns: cols, sections };
+        });
+
+        appData.workbooks.unshift({ id: wbId, name: name.toUpperCase(), owner: 'me', updatedAt: Date.now(), eventDate, sheets });
+        persistState();
+        closeModal();
+        openWorkbook(wbId);
+        showToast(`Dokumen "${name}" berhasil dibuat!`, 'success');
+      };
+
+      window.confirmAddSheet = function () {
+        const tabName = document.getElementById('new-tab-name').value.trim();
+        const eventDate = document.getElementById('new-tab-date').value;
+        const subTitle = document.getElementById('new-tab-sub').value.trim();
+        if (!tabName) { showToast('Nama tab wajib diisi!', 'warning'); return; }
+
+        const wb = getActiveWorkbook();
+        const cols = createDefaultColumns();
+        const newSheet = {
+          id: uid('sh'),
+          tabName: tabName.toUpperCase(),
+          eventDate,
+          columns: cols,
+          sections: [{ id: uid('sec'), title: formatValueCase(subTitle), hideTitle: !subTitle, rows: [] }]
+        };
+        newSheet.sections[0].rows.push(createEmptyRowObject(newSheet), createEmptyRowObject(newSheet));
+        wb.sheets.push(newSheet);
+        ui.activeSheetId = newSheet.id;
+        ui.activeSectionId = newSheet.sections[0].id;
+        wb.updatedAt = Date.now();
+        persistState();
+        closeModal();
+        renderEditorAll();
+        showToast(`Tab "${newSheet.tabName}" dibuat`, 'success');
+      };
+
+      /* =======================================================================
+         PERBAIKAN 2 & 6: MULTI-SELECT HAPUS BARIS, COPY-PASTE ANTAR SHEET & CTRL+V
+         ======================================================================= */
+      window.toggleTableSelectMode = function () {
+        ui.tableSelectMode = !ui.tableSelectMode;
+        if (!ui.tableSelectMode) {
+          ui.selectedRowKeys.clear();
+          ui.lastSelectedRowIdx = -1;
+        }
+        renderEditorAll();
+      };
+
+      window.clearTableRowSelection = function (exitMode = false) {
+        ui.selectedRowKeys.clear();
+        ui.lastSelectedRowIdx = -1;
+        if (exitMode) ui.tableSelectMode = false;
+        renderEditorAll();
+      };
+
+      window.selectAllTableRows = function () {
+        const sh = getActiveSheet();
+        if (!sh) return;
+        ui.tableSelectMode = true;
+        sh.sections.forEach(sec => sec.rows.forEach(r => ui.selectedRowKeys.add(`${sec.id}::${r.id}`)));
+        renderEditorAll();
+      };
+
+      window.toggleSectionRowsSelection = function (secId, checked) {
+        const sh = getActiveSheet();
+        const sec = sh?.sections.find(s => s.id === secId);
+        if (!sec) return;
+        sec.rows.forEach(r => {
+          const key = `${sec.id}::${r.id}`;
+          if (checked) ui.selectedRowKeys.add(key);
+          else ui.selectedRowKeys.delete(key);
+        });
+        renderEditorAll();
+      };
+
+      window.toggleSingleRowSelection = function (e, secId, rowId, flatIdx) {
+        e.stopPropagation();
+        const sh = getActiveSheet();
+        const key = `${secId}::${rowId}`;
+        const flatKeys = [];
+        sh.sections.forEach(sec => sec.rows.forEach(r => flatKeys.push(`${sec.id}::${r.id}`)));
+
+        if (e.shiftKey && ui.lastSelectedRowIdx >= 0) {
+          const lo = Math.min(ui.lastSelectedRowIdx, flatIdx);
+          const hi = Math.max(ui.lastSelectedRowIdx, flatIdx);
+          const turnOn = !ui.selectedRowKeys.has(key);
+          for (let i = lo; i <= hi; i++) {
+            if (turnOn) ui.selectedRowKeys.add(flatKeys[i]);
+            else ui.selectedRowKeys.delete(flatKeys[i]);
+          }
+        } else {
+          if (ui.selectedRowKeys.has(key)) ui.selectedRowKeys.delete(key);
+          else ui.selectedRowKeys.add(key);
+        }
+        ui.lastSelectedRowIdx = flatIdx;
+        renderEditorAll();
+      };
+
+      window.deleteSelectedTableRows = function () {
+        const sh = getActiveSheet();
+        const wb = getActiveWorkbook();
+        if (!sh || ui.selectedRowKeys.size === 0) return;
+
+        let deleted = 0;
+        sh.sections.forEach(sec => {
+          const before = sec.rows.length;
+          sec.rows = sec.rows.filter(r => !ui.selectedRowKeys.has(`${sec.id}::${r.id}`));
+          deleted += before - sec.rows.length;
+          if (sec.rows.length === 0) sec.rows.push(createEmptyRowObject(sh));
+        });
+
+        ui.selectedRowKeys.clear();
+        ui.lastSelectedRowIdx = -1;
+        wb.updatedAt = Date.now();
+        persistState();
+        renderEditorAll();
+        showToast(`${deleted} baris berhasil dihapus! (Tekan Ctrl+Z untuk membatalkan)`, 'info');
+      };
+
+      function serializeRowsForClipboard(sh, rows) {
+        return rows.filter(isRowHasContent).map(r => {
+          const byDbKey = {};
+          const byLabel = {};
+          const ordered = [];
+          sh.columns.forEach(col => {
+            const val = String(r.cells?.[col.id] || '').trim();
+            if (col.dbKey) byDbKey[col.dbKey] = val;
+            byLabel[normalizeImportHeaderLabel(col.label).toUpperCase()] = val;
+            const canon = classifyImportHeaderCanonical(col.label);
+            if (canon && canon !== '__numbering__') byDbKey[canon] = byDbKey[canon] || val;
+            ordered.push(val);
+          });
+          return { personId: r.personId || null, byDbKey, byLabel, ordered };
+        });
+      }
+
+      window.copySelectedRowsToClipboard = function () {
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        if (!sh || ui.selectedRowKeys.size === 0) return;
+        const sectionsPayload = [];
+        sh.sections.forEach(sec => {
+          const picked = sec.rows.filter(r => ui.selectedRowKeys.has(`${sec.id}::${r.id}`) && isRowHasContent(r));
+          if (picked.length > 0) {
+            sectionsPayload.push({
+              title: sec.hideTitle ? '' : (sec.title || ''),
+              hideTitle: Boolean(sec.hideTitle),
+              rows: serializeRowsForClipboard(sh, picked)
+            });
+          }
+        });
+        const total = sectionsPayload.reduce((s, x) => s + x.rows.length, 0);
+        if (total === 0) { showToast('Baris yang dipilih masih kosong.', 'warning'); return; }
+        saveSheetClipboard({
+          copiedAt: Date.now(),
+          sourceWorkbookName: wb.name,
+          sourceSheetName: sh.tabName,
+          sections: sectionsPayload
+        });
+        showToast(`${total} baris disalin! Pindah ke sheet lain lalu klik "Tempel".`, 'success');
+      };
+
+      window.openCopyTableMenuModal = function () {
+        const sh = getActiveSheet();
+        const sec = getActiveSection();
+        if (!sh) return;
+        const totalSheetRows = sh.sections.reduce((s, sc) => s + sc.rows.filter(isRowHasContent).length, 0);
+        const totalSecRows = sec ? sec.rows.filter(isRowHasContent).length : 0;
+        const selectedCount = ui.selectedRowKeys.size;
+
+        openModal(
+          'Salin Data Tabel ke Sheet Lain',
+          `
+            <div class="space-y-2.5 text-xs">
+              <p class="text-gray-600">Pilih data yang ingin disalin, lalu buka tab/dokumen tujuan dan klik <b>Tempel</b>:</p>
+              ${selectedCount > 0 ? `
+                <button onclick="copySelectedRowsToClipboard(); closeModal();" class="w-full text-left p-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 transition">
+                  <div class="font-bold text-sheets-blue">Salin Baris yang Dipilih (${selectedCount} baris)</div>
+                  <div class="text-[11px] text-gray-600">Hanya menyalin baris yang sedang dicentang</div>
+                </button>` : ''}
+              <button onclick="copyScopeToSheetClipboard('section'); closeModal();" class="w-full text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 transition">
+                <div class="font-bold text-sheets-greenDark">Salin Sub Aktif: "${escapeHtml((!sec?.hideTitle && sec?.title) ? sec.title : 'Tabel Utama')}" (${totalSecRows} baris)</div>
+                <div class="text-[11px] text-gray-600">Menyalin seluruh personel di Sub yang sedang aktif</div>
+              </button>
+              <button onclick="copyScopeToSheetClipboard('sheet'); closeModal();" class="w-full text-left p-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition">
+                <div class="font-bold text-gray-800">Salin Seluruh Tab "${escapeHtml(sh.tabName)}" (${totalSheetRows} baris, ${sh.sections.length} Sub)</div>
+                <div class="text-[11px] text-gray-600">Menyalin seluruh Sub & data dari tab ini ke tab lain</div>
+              </button>
+              <button onclick="copySheetToClipboard(); closeModal();" class="w-full text-left p-3 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 transition">
+                <div class="font-bold text-gray-700">Salin Format Garis Hitam (untuk Google Sheets / Excel / Docs)</div>
+                <div class="text-[11px] text-gray-500">Salin ke clipboard komputer (Ctrl+V di aplikasi luar)</div>
+              </button>
+            </div>
+          `,
+          `<button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Tutup</button>`
+        );
+      };
+
+      window.copyScopeToSheetClipboard = function (scope) {
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        const activeSec = getActiveSection();
+        if (!sh) return;
+        const targetSecs = scope === 'section' && activeSec ? [activeSec] : sh.sections;
+        const sectionsPayload = targetSecs.map(sec => ({
+          title: sec.hideTitle ? '' : (sec.title || ''),
+          hideTitle: Boolean(sec.hideTitle),
+          rows: serializeRowsForClipboard(sh, sec.rows)
+        })).filter(s => s.rows.length > 0);
+
+        const total = sectionsPayload.reduce((s, x) => s + x.rows.length, 0);
+        if (total === 0) { showToast('Tidak ada data untuk disalin.', 'warning'); return; }
+        saveSheetClipboard({
+          copiedAt: Date.now(),
+          sourceWorkbookName: wb.name,
+          sourceSheetName: sh.tabName,
+          sections: sectionsPayload
+        });
+        showToast(`${total} baris dari "${sh.tabName}" disalin! Buka sheet tujuan lalu klik "Tempel".`, 'success');
+      };
+
+      function materializeClipboardRow(item, targetSheet) {
+        const row = createEmptyRowObject(targetSheet);
+        let namaVal = '', nimVal = '';
+        targetSheet.columns.forEach((col, idx) => {
+          const lblKey = normalizeImportHeaderLabel(col.label).toUpperCase();
+          const canon = col.dbKey || classifyImportHeaderCanonical(col.label);
+          let val = '';
+          if (col.dbKey && item.byDbKey?.[col.dbKey] !== undefined) val = item.byDbKey[col.dbKey];
+          else if (item.byLabel?.[lblKey] !== undefined) val = item.byLabel[lblKey];
+          else if (canon && item.byDbKey?.[canon] !== undefined) val = item.byDbKey[canon];
+          else if (item.ordered?.[idx] !== undefined && Object.keys(item.byLabel || {}).length === 0) val = item.ordered[idx];
+
+          if (val) {
+            if (col.dbKey === 'jk' || canon === 'jk') val = normalizeGender(val);
+            row.cells[col.id] = formatValueCase(val);
+            if (col.dbKey === 'nama' || canon === 'nama') namaVal = val;
+            if (col.dbKey === 'nim' || canon === 'nim') nimVal = val;
+          }
+        });
+        const matched = (item.personId && appData.database.find(p => p.id === item.personId)) ||
+          findDatabasePersonForImportedRow(namaVal, nimVal);
+        if (matched) {
+          row.personId = matched.id;
+          targetSheet.columns.forEach(col => {
+            if (col.dbKey && matched[col.dbKey] && !String(row.cells[col.id] || '').trim()) {
+              row.cells[col.id] = formatValueCase(col.dbKey === 'jk' ? normalizeGender(matched[col.dbKey]) : matched[col.dbKey]);
+            }
+          });
+        }
+        return row;
+      }
+
+      window.pasteSheetClipboard = function (forceMode = null) {
+        const clip = loadSheetClipboard();
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        if (!clip || !clip.sections?.length || !sh) {
+          showToast('Clipboard kosong. Salin data dari sheet lain terlebih dahulu.', 'warning');
+          return;
+        }
+
+        const totalRows = clip.sections.reduce((s, x) => s + x.rows.length, 0);
+        if (!forceMode && (clip.sections.length > 1 || (clip.sections[0].title && !clip.sections[0].hideTitle))) {
+          openModal(
+            `Tempel ${totalRows} Baris dari "${clip.sourceSheetName}"`,
+            `
+              <div class="space-y-2.5 text-xs">
+                <p class="text-gray-600">Sumber: <b>${escapeHtml(clip.sourceWorkbookName)} → ${escapeHtml(clip.sourceSheetName)}</b> (${totalRows} baris).</p>
+                <button onclick="pasteSheetClipboard('active_sub'); closeModal();" class="w-full text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 transition">
+                  <div class="font-bold text-sheets-greenDark">Tempel ke Sub Aktif Saat Ini</div>
+                  <div class="text-[11px] text-gray-600">Gabungkan seluruh ${totalRows} baris ke dalam tabel/Sub yang sedang aktif</div>
+                </button>
+                <button onclick="pasteSheetClipboard('keep_subs'); closeModal();" class="w-full text-left p-3 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 transition">
+                  <div class="font-bold text-sheets-blue">Tempel Beserta Struktur Sub-nya (${clip.sections.length} Sub)</div>
+                  <div class="text-[11px] text-gray-600">Otomatis buat / cocokkan judul Sub yang sama di sheet ini</div>
+                </button>
+              </div>
+            `,
+            `<button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Batal</button>`
+          );
+          return;
+        }
+
+        const mode = forceMode || 'active_sub';
+        let pastedCount = 0;
+
+        if (mode === 'keep_subs') {
+          clip.sections.forEach(cSec => {
+            const newRows = cSec.rows.map(r => materializeClipboardRow(r, sh));
+            if (!newRows.length) return;
+            pastedCount += newRows.length;
+            let dest = cSec.title
+              ? sh.sections.find(s => !s.hideTitle && s.title.toUpperCase() === cSec.title.toUpperCase())
+              : null;
+            if (!dest) {
+              dest = { id: uid('sec'), title: formatValueCase(cSec.title || ''), hideTitle: cSec.hideTitle || !cSec.title, rows: [] };
+              sh.sections.push(dest);
+            }
+            const filled = dest.rows.filter(isRowHasContent);
+            dest.rows = [...filled, ...newRows, createEmptyRowObject(sh)];
+            ui.activeSectionId = dest.id;
+          });
+        } else {
+          const dest = getActiveSection() || sh.sections[0];
+          const allNew = [];
+          clip.sections.forEach(cSec => cSec.rows.forEach(r => allNew.push(materializeClipboardRow(r, sh))));
+          pastedCount = allNew.length;
+          const filled = dest.rows.filter(isRowHasContent);
+          dest.rows = [...filled, ...allNew, createEmptyRowObject(sh)];
+        }
+
+        wb.updatedAt = Date.now();
+        persistState();
+        renderEditorAll();
+        showToast(`Berhasil menempel ${pastedCount} baris ke "${sh.tabName}"!`, 'success');
+      };
+
+      // Native Ctrl+V multi-baris / TSV di dalam sel tabel (dari sheet lain, Excel, atau Google Sheets)
+      window.handleCellPaste = function (e, secId, rowId, startColIdx) {
+        const raw = e.clipboardData?.getData('text/plain') || '';
+        if (!raw || (!raw.includes('\t') && !raw.includes('\n'))) return; // Paste 1 sel normal biarkan bawaan browser
+
+        e.preventDefault();
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        const sec = sh?.sections.find(s => s.id === secId);
+        if (!sh || !sec) return;
+
+        let matrix = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+          .split('\n').map(l => l.split('\t').map(c => c.trim()))
+          .filter(arr => arr.some(c => c !== ''));
+        if (matrix.length === 0) return;
+
+        // Jika baris pertama adalah header tabel (misal NO URUT | NO | NAMA | ...), deteksi & lewati otomatis
+        let colMap = null;
+        if (isLikelyTableHeaderRow(matrix[0], sh)) {
+          colMap = matrix[0].map(h => {
+            if (isNumberingHeader(h)) return null;
+            const target = autoDetectTargetForImportHeader(h, sh);
+            return target.startsWith('col:') ? target.slice(4) : null;
+          });
+          matrix = matrix.slice(1);
+        } else if (matrix.every(r => r.length >= 3 && /^\d+$/.test(r[0]) && /^\d+$/.test(r[1]))) {
+          // Strip 2 kolom nomor awal (NO URUT & NO)
+          matrix = matrix.map(r => r.slice(2));
+        } else if (matrix.every(r => r.length >= 2 && /^\d+$/.test(r[0]) && !/^\d{6,}$/.test(r[0]))) {
+          matrix = matrix.map(r => r.slice(1));
+        }
+
+        let rIdx = sec.rows.findIndex(r => r.id === rowId);
+        if (rIdx === -1) rIdx = sec.rows.length;
+
+        let pasted = 0;
+        matrix.forEach((vals, offset) => {
+          const targetIdx = rIdx + offset;
+          while (sec.rows.length <= targetIdx) sec.rows.push(createEmptyRowObject(sh));
+          const row = sec.rows[targetIdx];
+          if (!row.cells) row.cells = {};
+
+          let namaVal = '', nimVal = '';
+          vals.forEach((v, ci) => {
+            let col = null;
+            if (colMap) {
+              const cid = colMap[ci];
+              if (!cid) return;
+              col = sh.columns.find(c => c.id === cid);
+            } else {
+              col = sh.columns[startColIdx + ci];
+            }
+            if (!col) return;
+            const cleanV = col.dbKey === 'jk' ? normalizeGender(v) : v;
+            row.cells[col.id] = formatValueCase(cleanV);
+            if (col.dbKey === 'nama') namaVal = cleanV;
+            if (col.dbKey === 'nim') nimVal = cleanV;
+          });
+
+          const matched = findDatabasePersonForImportedRow(namaVal, nimVal);
+          if (matched) {
+            row.personId = matched.id;
+            sh.columns.forEach(c => {
+              if (c.dbKey && matched[c.dbKey] && !String(row.cells[c.id] || '').trim()) {
+                row.cells[c.id] = formatValueCase(c.dbKey === 'jk' ? normalizeGender(matched[c.dbKey]) : matched[c.dbKey]);
+              }
+            });
+          }
+          pasted++;
+        });
+
+        const last = sec.rows[sec.rows.length - 1];
+        if (!last || isRowHasContent(last)) sec.rows.push(createEmptyRowObject(sh));
+
+        wb.updatedAt = Date.now();
+        persistState();
+        renderEditorAll();
+        showToast(`${pasted} baris ditempel ke tabel!`, 'success');
+      };
+
+      /* =======================================================================
+         PERBAIKAN 6B: MULTI-SELECT HAPUS DOKUMEN DI BERANDA (HOME VIEW)
+         ======================================================================= */
+      window.toggleHomeSelectMode = function () {
+        ui.homeSelectMode = !ui.homeSelectMode;
+        if (!ui.homeSelectMode) ui.selectedWorkbookIds.clear();
+        renderHomeView();
+      };
+
+      window.clearHomeSelectMode = function () {
+        ui.homeSelectMode = false;
+        ui.selectedWorkbookIds.clear();
+        renderHomeView();
+      };
+
+      window.selectAllHomeWorkbooks = function () {
+        appData.workbooks.forEach(wb => ui.selectedWorkbookIds.add(wb.id));
+        renderHomeView();
+      };
+
+      window.toggleWorkbookSelect = function (e, wbId) {
+        e.stopPropagation();
+        if (ui.selectedWorkbookIds.has(wbId)) ui.selectedWorkbookIds.delete(wbId);
+        else ui.selectedWorkbookIds.add(wbId);
+        renderHomeView();
+      };
+
+      window.confirmDeleteSelectedWorkbooks = function () {
+        const cnt = ui.selectedWorkbookIds.size;
+        if (cnt === 0) return;
+        openModal(
+          `Hapus ${cnt} Dokumen Terpilih?`,
+          `<p class="text-xs text-gray-700">Anda akan menghapus permanen <b>${cnt} dokumen spreadsheet</b> beserta seluruh tab di dalamnya. Lanjutkan?</p>`,
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Batal</button>
+            <button onclick="executeDeleteSelectedWorkbooks()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-700">Hapus ${cnt} Dokumen</button>
+          `
+        );
+      };
+
+      window.executeDeleteSelectedWorkbooks = function () {
+        const cnt = ui.selectedWorkbookIds.size;
+        appData.workbooks = appData.workbooks.filter(w => !ui.selectedWorkbookIds.has(w.id));
+        ui.selectedWorkbookIds.clear();
+        ui.homeSelectMode = false;
+        persistState();
+        recomputeAnalytics();
+        closeModal();
+        renderHomeView();
+        showToast(`${cnt} dokumen berhasil dihapus`, 'info');
+      };
+
+      const _origRenderHomeView = window.renderHomeView;
+      window.renderHomeView = function () {
+        _origRenderHomeView();
+        const btn = document.getElementById('btn-home-multi-toggle');
+        const bar = document.getElementById('home-multi-bar');
+        if (btn) {
+          btn.textContent = ui.homeSelectMode ? 'Selesai Pilih' : 'Select';
+          btn.className = ui.homeSelectMode
+            ? 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-100 text-red-700 transition'
+            : 'px-2.5 py-1 rounded-full text-[11px] font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 transition';
+        }
+        if (bar) {
+          bar.classList.toggle('hidden', !ui.homeSelectMode);
+          const cntEl = document.getElementById('home-selected-count');
+          const delBtn = document.getElementById('btn-delete-selected-wbs');
+          if (cntEl) cntEl.textContent = ui.selectedWorkbookIds.size;
+          if (delBtn) delBtn.disabled = ui.selectedWorkbookIds.size === 0;
+        }
+        if (ui.homeSelectMode) {
+          // Sisipkan checkbox pada setiap kartu/baris dokumen
+          document.querySelectorAll('#home-documents-container [onclick*="openWorkbook(\'"]').forEach(card => {
+            const m = card.getAttribute('onclick')?.match(/openWorkbook\('([^']+)'\)/);
+            if (!m) return;
+            const wbId = m[1];
+            const checked = ui.selectedWorkbookIds.has(wbId);
+            card.setAttribute('onclick', `toggleWorkbookSelect(event, '${wbId}')`);
+            if (checked) card.classList.add('bg-red-50/70', 'ring-1', 'ring-red-300');
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = checked;
+            chk.className = 'w-4 h-4 accent-red-600 shrink-0 mr-2 cursor-pointer';
+            chk.onclick = (ev) => toggleWorkbookSelect(ev, wbId);
+            const target = card.firstElementChild;
+            if (target) target.prepend(chk);
+          });
+        }
+      };
+
+      /* =======================================================================
+         OVERRIDE renderEditorAll (GABUNGAN PERBAIKAN 2, 3, 4, 5, 6)
+         ======================================================================= */
+      window.renderEditorAll = function () {
+        recomputeAnalytics();
+        updatePasteToolbarBadge();
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        if (!wb || !sh) return;
+
+        if (!sh.sections.some(s => s.id === ui.activeSectionId)) {
+          ui.activeSectionId = sh.sections[0] ? sh.sections[0].id : null;
+        }
+
+        document.getElementById('workbook-name-input').value = wb.name;
+        autoSizeWorkbookTitleInput();
+        document.getElementById('sheet-date-input').value = sh.eventDate || wb.eventDate || '';
+        document.getElementById('active-tab-heading').textContent = sh.tabName;
+
+        document.getElementById('uppercase-status').textContent = appData.uppercaseMode ? 'ON' : 'OFF';
+        document.getElementById('uppercase-status').className = appData.uppercaseMode ? 'font-semibold text-sheets-green' : 'font-semibold text-gray-400';
+
+        // Dropdown Sub Aktif + tombol "+ Judul Sub" bila Sub aktif tidak punya judul
+        const secSel = document.getElementById('active-section-select');
+        secSel.innerHTML = sh.sections.map((sec, idx) =>
+          `<option value="${sec.id}" ${sec.id === ui.activeSectionId ? 'selected' : ''}>${escapeHtml((!sec.hideTitle && sec.title) ? sec.title : `Tabel ${idx + 1} (Tanpa Sub)`)}</option>`
+        ).join('');
+        const activeSecObj = getActiveSection();
+        const restoreBtn = document.getElementById('btn-restore-sub-title');
+        if (restoreBtn) restoreBtn.classList.toggle('hidden', !activeSecObj?.hideTitle);
+
+        // Status Multi-Select Baris Tabel
+        const selModeBtn = document.getElementById('btn-table-select-mode');
+        if (selModeBtn) {
+          selModeBtn.className = ui.tableSelectMode
+            ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-sheets-blue text-white border border-sheets-blue whitespace-nowrap transition'
+            : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-white border border-gray-300 text-gray-700 hover:border-sheets-blue hover:text-sheets-blue whitespace-nowrap transition';
+        }
+        const multiBar = document.getElementById('table-multi-bar');
+        if (multiBar) {
+          multiBar.classList.toggle('hidden', !ui.tableSelectMode);
+          const sc = ui.selectedRowKeys.size;
+          const cntEl = document.getElementById('table-selected-count');
+          const dBtn = document.getElementById('btn-delete-selected-rows');
+          const cBtn = document.getElementById('btn-copy-selected-rows');
+          if (cntEl) cntEl.textContent = sc;
+          if (dBtn) dBtn.disabled = sc === 0;
+          if (cBtn) cBtn.disabled = sc === 0;
+        }
+
+        // Data Duplikasi (Tab & Lintas Sheet dalam Dokumen) + Konflik Jadwal
+        const tabDups = ui.analytics.tabDuplicates.get(sh.id) || new Map();
+        const wbDups = ui.analytics.workbookDuplicates.get(wb.id) || new Map();
+        const totalDupGroups = wbDups.size;
+
+        const dupBadge = document.getElementById('dup-count-badge');
+        const dupBtn = document.getElementById('btn-dedup-toolbar');
+        if (dupBadge) {
+          dupBadge.textContent = totalDupGroups;
+          dupBadge.className = totalDupGroups > 0
+            ? 'px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold'
+            : 'px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold';
+        }
+        if (dupBtn) {
+          dupBtn.className = totalDupGroups > 0
+            ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 whitespace-nowrap transition'
+            : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 whitespace-nowrap transition';
+        }
+
+        const dupBanner = document.getElementById('duplicate-banner');
+        if (dupBanner) {
+          if (totalDupGroups > 0) {
+            dupBanner.classList.remove('hidden');
+            const sampleNames = Array.from(wbDups.values()).slice(0, 3).map(arr => arr[0].personName).join(', ');
+            document.getElementById('duplicate-banner-text').textContent =
+              `Terdeteksi ${totalDupGroups} nama ganda pada dokumen ini (${sampleNames}${totalDupGroups > 3 ? ', dll.' : ''}). Klik "Hapus Ganda" untuk memilih sheet yang disisakan.`;
+          } else {
+            dupBanner.classList.add('hidden');
+          }
+        }
+
+        const sheetConflicts = ui.analytics.conflictsBySheet.get(sh.id) || [];
+        const conflictPersonKeys = new Set(sheetConflicts.map(c => c.personKey));
+        const conflictBanner = document.getElementById('conflict-banner');
+        if (sheetConflicts.length > 0) {
+          conflictBanner.classList.remove('hidden');
+          const names = sheetConflicts.map(c => c.personName || 'Personel').slice(0, 3).join(', ');
+          document.getElementById('conflict-banner-text').textContent =
+            `Peringatan Konflik Jadwal (${formatShortDateId(sh.eventDate || wb.eventDate)}): ${sheetConflicts.length} personel (${names}${sheetConflicts.length > 3 ? ', dll.' : ''}) juga terdaftar di kegiatan lain pada tanggal yang sama!`;
+        } else {
+          conflictBanner.classList.add('hidden');
+        }
+
+        // THEAD
+        const extraSelCol = ui.tableSelectMode ? 1 : 0;
+        const totalDataCols = sh.columns.length + 2;
+        const thead = document.getElementById('sheet-thead');
+        let letterRow = `<tr><th class="sheet-col-letter w-[38px]"></th>`;
+        if (ui.tableSelectMode) {
+          letterRow += `<th class="no-print sheet-col-letter w-9 text-center">✓</th>`;
+        }
+        letterRow += `<th class="sheet-col-letter" style="width:68px;min-width:68px;">A</th>`;
+        letterRow += `<th class="sheet-col-letter" style="width:48px;min-width:48px;">B</th>`;
+        sh.columns.forEach((col, i) => {
+          letterRow += `<th class="sheet-col-letter" style="width:${col.width || 130}px;min-width:${col.width || 130}px;">${colIndexToLetter(i + 2)}</th>`;
+        });
+        letterRow += `<th class="no-print sheet-col-letter w-10">
+          <button onclick="openAddSheetColModal()" class="w-full h-full text-sheets-green hover:bg-green-100 font-bold" title="Tambah Kolom">+</button>
+        </th></tr>`;
+        thead.innerHTML = letterRow;
+
+        // TBODY
+        const tbody = document.getElementById('sheet-tbody');
+        let bodyHtml = '';
+        let visualRowIndex = 1;
+        let globalNoUrut = 0;
+        let flatRowIdx = 0;
+        let countL = 0, countP = 0;
+        const jkCol = sh.columns.find(c => c.dbKey === 'jk' || c.label.toUpperCase().includes('L/P') || c.label.toUpperCase() === 'JK');
+
+        sh.sections.forEach(sec => {
+          const isSecActive = sec.id === ui.activeSectionId;
+          const allSecChecked = sec.rows.length > 0 && sec.rows.every(r => ui.selectedRowKeys.has(`${sec.id}::${r.id}`));
+
+          // 1) Baris Judul Sub — HANYA dirender jika !sec.hideTitle
+          if (!sec.hideTitle) {
+            bodyHtml += `
+              <tr onclick="setActiveSection('${sec.id}')">
+                <td class="sheet-row-num">${visualRowIndex++}</td>
+                ${ui.tableSelectMode ? `<td class="no-print border border-gray-200 bg-gray-50"></td>` : ''}
+                <td colspan="${totalDataCols}" class="Sub-banner-td ${isSecActive ? 'Sub-banner-active' : ''}">
+                  <div class="relative flex items-center">
+                    ${isSecActive ? '<span class="no-print absolute left-2 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sheets-green text-white">AKTIF</span>' : ''}
+                    <input
+                      type="text"
+                      value="${escapeHtml(sec.title)}"
+                      placeholder="NAMA SUB"
+                      onchange="updateSectionTitle('${sec.id}', this.value)"
+                      class="Sub-title-input ${appData.uppercaseMode ? 'uppercase' : ''}"
+                    />
+                    <div class="no-print absolute right-1.5 flex items-center gap-1">
+                      <button onclick="event.stopPropagation(); removeSectionTitle('${sec.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white border border-gray-300 text-gray-600 hover:text-amber-700 hover:border-amber-300" title="Hapus judul Sub (tabel tampil tanpa judul Sub)">Hapus Judul</button>
+                      <button onclick="event.stopPropagation(); addEmptyRowToSection('${sec.id}', true)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-gray-300 text-sheets-greenDark hover:bg-sheets-greenLight" title="Tambah baris di Sub ini">+ Baris</button>
+                      ${sh.sections.length > 1 ? `<button onclick="event.stopPropagation(); deleteSection('${sec.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-gray-400 hover:text-red-600 hover:bg-red-50" title="Hapus Sub ini">×</button>` : ''}
+                    </div>
+                  </div>
+                </td>
+                <td class="no-print border border-gray-200 bg-gray-50"></td>
+              </tr>`;
+          }
+
+          // 2) Baris Header Tabel Bergaris Hitam
+          bodyHtml += `<tr onclick="setActiveSection('${sec.id}', false)">`;
+          bodyHtml += `<td class="sheet-row-num">${visualRowIndex++}</td>`;
+          if (ui.tableSelectMode) {
+            bodyHtml += `<th class="no-print border border-gray-300 bg-blue-50 text-center">
+              <input type="checkbox" ${allSecChecked ? 'checked' : ''} onchange="toggleSectionRowsSelection('${sec.id}', this.checked)" class="w-3.5 h-3.5 accent-sheets-blue cursor-pointer" title="Pilih semua baris di bagian ini" />
+            </th>`;
+          }
+          bodyHtml += `<th class="black-header-cell text-center text-[11.5px] font-bold text-black px-1 py-1.5 select-none">NO URUT</th>`;
+          bodyHtml += `<th class="black-header-cell text-center text-[11.5px] font-bold text-black px-1 py-1.5 select-none">NO</th>`;
+          sh.columns.forEach(col => {
+            bodyHtml += `
+              <th class="black-header-cell group">
+                <input
+                  type="text"
+                  value="${escapeHtml(col.label)}"
+                  onchange="updateSheetColumnLabel('${col.id}', this.value)"
+                  class="black-header-input ${appData.uppercaseMode ? 'uppercase' : ''}"
+                  title="Klik untuk ubah nama kolom"
+                />
+                ${sh.columns.length > 1 ? `
+                  <button onclick="deleteSheetColumn('${col.id}')" class="no-print absolute right-0.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded hover:bg-red-100 text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100 text-xs flex items-center justify-center" title="Hapus kolom">×</button>
+                ` : ''}
+              </th>`;
+          });
+          bodyHtml += `<td class="no-print border border-gray-200 bg-gray-50 text-center text-[10px] text-gray-400">Aksi</td>`;
+          bodyHtml += `</tr>`;
+
+          // 3) Baris Data
+          let sectionLocalNo = 0;
+          sec.rows.forEach(row => {
+            const currentFlatIdx = flatRowIdx++;
+            const filled = isRowHasContent(row);
+            let displayUrut = '', displayLocal = '';
+            if (filled) {
+              globalNoUrut++;
+              sectionLocalNo++;
+              displayUrut = globalNoUrut;
+              displayLocal = sectionLocalNo;
+              if (jkCol) {
+                const g = normalizeGender(row.cells[jkCol.id]);
+                if (g === 'L') countL++;
+                else if (g === 'P') countP++;
+              }
+            }
+
+            const pKey = filled ? (ui.analytics.rowCanonKeyMap.get(row.id) || resolvePersonKeyFromRow(row, sh)) : null;
+            const isConflict = pKey && conflictPersonKeys.has(pKey);
+            const isDupInTab = pKey && tabDups.has(pKey);
+            const wbOccs = pKey ? (wbDups.get(pKey) || []) : [];
+            const isDupCrossSheet = pKey && wbOccs.some(o => o.sheetId !== sh.id);
+            const isRowSelected = ui.selectedRowKeys.has(`${sec.id}::${row.id}`);
+            const rowVisualNum = visualRowIndex++;
+
+            const cellStateCls = isConflict
+              ? 'sheet-cell-conflict'
+              : (isDupInTab || isDupCrossSheet ? 'sheet-cell-dup' : (isRowSelected ? '!bg-blue-50/70' : ''));
+
+            bodyHtml += `<tr class="group" onclick="setActiveSection('${sec.id}', false)">`;
+            bodyHtml += `<td class="sheet-row-num">${rowVisualNum}</td>`;
+            if (ui.tableSelectMode) {
+              bodyHtml += `<td class="no-print border border-gray-200 text-center ${isRowSelected ? 'bg-blue-100/70' : 'bg-gray-50/60'}">
+                <input type="checkbox" ${isRowSelected ? 'checked' : ''} onclick="toggleSingleRowSelection(event, '${sec.id}', '${row.id}', ${currentFlatIdx})" class="w-3.5 h-3.5 accent-sheets-blue cursor-pointer" />
+              </td>`;
+            }
+            bodyHtml += `<td class="black-data-cell text-center text-[12.5px] ${cellStateCls} ${isConflict ? 'font-bold text-red-700' : ((isDupInTab || isDupCrossSheet) ? 'font-bold text-amber-800' : 'text-black')}">${displayUrut}</td>`;
+            bodyHtml += `<td class="black-data-cell text-center text-[12.5px] ${cellStateCls} ${isConflict ? 'font-bold text-red-700' : ((isDupInTab || isDupCrossSheet) ? 'font-bold text-amber-800' : 'text-black')}">${displayLocal}</td>`;
+
+            sh.columns.forEach((col, cIdx) => {
+              const rawVal = row.cells?.[col.id] || '';
+              const val = formatValueCase(rawVal);
+              const alignCls = col.align === 'left' ? 'text-left' : 'text-center';
+              const placeholder = (cIdx === 0 && !val) ? 'Ketik nama / NIM...' : '';
+              let statusBadges = '';
+              if (cIdx === 0) {
+                if (isConflict) {
+                  statusBadges += `<button onclick="event.stopPropagation(); openConflictDetailModal('${escapeHtml(pKey)}')" class="no-print px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold hover:bg-red-700" title="Bentrok jadwal di tanggal yang sama!">⚠️ Bentrok</button>`;
+                }
+                if (isDupInTab) {
+                  statusBadges += `<button onclick="event.stopPropagation(); openDeduplicateModal('sheet')" class="no-print px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold hover:bg-amber-600" title="Ganda di dalam tab ini — klik untuk kelola">⚠️ Ganda</button>`;
+                } else if (isDupCrossSheet) {
+                  const otherTabs = [...new Set(wbOccs.filter(o => o.sheetId !== sh.id).map(o => o.sheetName))].join(', ');
+                  statusBadges += `<button onclick="event.stopPropagation(); openDeduplicateModal('workbook')" class="no-print px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-bold hover:bg-orange-600" title="Juga ada di sheet: ${escapeHtml(otherTabs)} — klik untuk hapus ganda">⚠️ Di ${escapeHtml(otherTabs.slice(0, 12))}</button>`;
+                }
+              }
+              const badgeWrap = statusBadges ? `<div class="no-print absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">${statusBadges}</div>` : '';
+
+              bodyHtml += `
+                <td class="black-data-cell ${cellStateCls}">
+                  <input
+                    type="text"
+                    data-sec-id="${sec.id}"
+                    data-row-id="${row.id}"
+                    data-col-id="${col.id}"
+                    data-vrow="${rowVisualNum}"
+                    data-cidx="${cIdx + 2}"
+                    value="${escapeHtml(val)}"
+                    placeholder="${placeholder}"
+                    class="sheet-cell-input ${alignCls} placeholder:text-gray-300 ${statusBadges ? 'pr-24' : ''}"
+                    onfocus="handleCellFocus(this, '${sec.id}', '${row.id}', '${col.id}', ${rowVisualNum}, ${cIdx + 2})"
+                    oninput="handleCellInput(this, '${sec.id}', '${row.id}', '${col.id}')"
+                    onpaste="handleCellPaste(event, '${sec.id}', '${row.id}', ${cIdx})"
+                    onkeydown="handleCellKeyDown(event, this, '${sec.id}', '${row.id}', '${col.id}', ${cIdx})"
+                    onblur="handleCellBlur()"
+                  />
+                  ${badgeWrap}
+                </td>`;
+            });
+
+            bodyHtml += `
+              <td class="no-print border border-gray-200 bg-gray-50/70 text-center">
+                <button onclick="event.stopPropagation(); deleteRow('${sec.id}', '${row.id}')" class="w-6 h-6 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 inline-flex items-center justify-center" title="Hapus baris">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </td>`;
+            bodyHtml += `</tr>`;
+          });
+        });
+
+        tbody.innerHTML = bodyHtml;
+        document.getElementById('filled-row-count').textContent = globalNoUrut;
+        document.getElementById('footer-filled-count').textContent = globalNoUrut;
+        document.getElementById('mob-row-count').textContent = globalNoUrut;
+        document.getElementById('sheet-gender-summary').textContent = `(L: ${countL} • P: ${countP})`;
+
+        renderSheetTabs();
+        renderDatabaseList();
+      };
+
+      /* =======================================================================
+         PERBAIKAN 1: IMPORT TABEL DARI PDF & DOCS (.pdf, .docx, .doc) + EXCEL/CSV
+         ======================================================================= */
+      async function parsePdfToMatrix(arrayBuffer, activeSheet) {
+        if (!window.pdfjsLib) throw new Error('Library PDF.js belum termuat. Periksa koneksi internet.');
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const allVisualRows = [];
+
+        for (let pNum = 1; pNum <= pdf.numPages; pNum++) {
+          const page = await pdf.getPage(pNum);
+          const content = await page.getTextContent();
+          const lineClusters = [];
+
+          content.items.forEach(item => {
+            const str = String(item.str || '').replace(/\s+/g, ' ').trim();
+            if (!str) return;
+            const x = item.transform[4];
+            const y = item.transform[5];
+            const w = item.width || (str.length * 5);
+            const h = Math.abs(item.transform[0]) || Math.abs(item.transform[3]) || 10;
+
+            let cluster = lineClusters.find(c => Math.abs(c.y - y) <= Math.max(4.5, h * 0.45));
+            if (!cluster) {
+              cluster = { y, items: [] };
+              lineClusters.push(cluster);
+            }
+            cluster.items.push({ x, xEnd: x + w, h, str });
+          });
+
+          // Urutkan dari atas ke bawah (Y besar -> kecil)
+          lineClusters.sort((a, b) => b.y - a.y);
+
+          lineClusters.forEach(cl => {
+            cl.items.sort((a, b) => a.x - b.x);
+            const spans = [];
+            cl.items.forEach(it => {
+              const prev = spans[spans.length - 1];
+              const gap = prev ? (it.x - prev.xEnd) : 999;
+              if (prev && gap <= Math.max(5.5, it.h * 0.65)) {
+                prev.text = (prev.text + ' ' + it.str).replace(/\s+/g, ' ').trim();
+                prev.xEnd = Math.max(prev.xEnd, it.xEnd);
+              } else {
+                spans.push({ x: it.x, xEnd: it.xEnd, text: it.str });
+              }
+            });
+            if (spans.length > 0) allVisualRows.push(spans);
+          });
+        }
+
+        // Cari baris header untuk patokan batas kolom X agar kolom PDF sejajar rapi
+        let headerIdx = allVisualRows.findIndex(spans => isLikelyTableHeaderRow(spans.map(s => s.text), activeSheet));
+        let colAnchors = null;
+        if (headerIdx !== -1 && allVisualRows[headerIdx].length >= 2) {
+          colAnchors = allVisualRows[headerIdx].map(s => s.x);
+        }
+
+        const matrix = [];
+        allVisualRows.forEach(spans => {
+          if (spans.length === 1) {
+            matrix.push([spans[0].text]);
+            return;
+          }
+          if (!colAnchors) {
+            matrix.push(spans.map(s => s.text));
+            return;
+          }
+          // Jika baris ini sendiri header baru dengan jumlah kolom berbeda, perbarui jangkar kolom
+          if (isLikelyTableHeaderRow(spans.map(s => s.text), activeSheet) && spans.length >= 3) {
+            colAnchors = spans.map(s => s.x);
+            matrix.push(spans.map(s => s.text));
+            return;
+          }
+
+          const rowArr = Array(colAnchors.length).fill('');
+          spans.forEach(sp => {
+            let bestCol = 0, bestDist = Infinity;
+            colAnchors.forEach((ax, idx) => {
+              const dist = Math.abs(sp.x - ax);
+              if (dist < bestDist) { bestDist = dist; bestCol = idx; }
+            });
+            rowArr[bestCol] = rowArr[bestCol] ? `${rowArr[bestCol]} ${sp.text}` : sp.text;
+          });
+          matrix.push(rowArr);
+        });
+        return matrix;
+      }
+
+      function parseHtmlTablesToMatrix(htmlString) {
+        const doc = new DOMParser().parseFromString(htmlString, 'text/html');
+        const tables = Array.from(doc.querySelectorAll('table'));
+        const matrix = [];
+
+        if (tables.length > 0) {
+          tables.forEach(tbl => {
+            // Cek heading / paragraf tepat sebelum tabel sebagai judul Sub
+            let prev = tbl.previousElementSibling;
+            if (prev && /^H[1-6]|P|DIV$/i.test(prev.tagName)) {
+              const t = prev.textContent.replace(/\s+/g, ' ').trim();
+              if (t && t.length <= 60 && !/^total|jumlah/i.test(t)) matrix.push([t]);
+            }
+            Array.from(tbl.querySelectorAll('tr')).forEach(tr => {
+              const cells = Array.from(tr.children).filter(el => el.tagName === 'TD' || el.tagName === 'TH');
+              if (cells.length === 0) return;
+              // Baris banner colspan penuh (Sub)
+              if (cells.length === 1 && parseInt(cells[0].getAttribute('colspan') || '1', 10) >= 2) {
+                const txt = cells[0].textContent.replace(/\s+/g, ' ').trim();
+                if (txt) matrix.push([txt]);
+                return;
+              }
+              const rowArr = cells.map(c => c.textContent.replace(/\s+/g, ' ').trim());
+              if (rowArr.some(v => v !== '')) matrix.push(rowArr);
+            });
+          });
+          return matrix;
+        }
+
+        // Fallback jika dokumen Word tidak berisi <table> (berupa list baris / teks)
+        const lines = (doc.body?.innerText || doc.body?.textContent || '')
+          .split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length === 0) return [];
+        const hasDelim = lines.some(l => l.includes('\t') || l.includes('|') || l.includes(';'));
+        if (hasDelim) {
+          return lines.map(l => l.split(/\t|\||;/).map(s => s.trim()));
+        }
+        return [['NAMA'], ...lines.map(l => [l.replace(/^\d+[\.\)]\s*/, '').trim()])];
+      }
+
+      window.openImportSheetModal = function () {
+        const sh = getActiveSheet();
+        if (!sh) return;
+        sheetImportState = null;
+
+        openModal(
+          'Import Tabel (Excel / CSV / PDF / Docs)',
+          `
+            <div class="space-y-3.5">
+              <div
+                id="sheet-import-dropzone"
+                class="p-4 border-2 border-dashed border-sheets-green/50 bg-sheets-greenLight/25 rounded-xl text-center transition"
+                ondragover="event.preventDefault(); this.classList.add('border-sheets-green', 'bg-sheets-greenLight/60');"
+                ondragleave="this.classList.remove('border-sheets-green', 'bg-sheets-greenLight/60');"
+                ondrop="handleSheetImportDrop(event)"
+              >
+                <p class="text-xs sm:text-sm font-semibold text-gray-800">Pilih atau Seret File Excel, CSV, PDF, atau Word/Docs</p>
+                <p class="text-[11px] text-gray-500 mt-1">Mendukung <b>.xlsx, .xls, .csv, .pdf, .docx, .doc</b>. Kolom & Sub otomatis dipilah dan dilengkapi dari Database Master.</p>
+                <label class="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sheets-green text-white text-xs font-semibold hover:bg-sheets-greenDark cursor-pointer shadow-sm">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                  <span>Pilih File (Excel / CSV / PDF / Docs)</span>
+                  <input id="sheet-import-file-input" type="file" accept=".xlsx,.xls,.csv,.pdf,.docx,.doc" class="hidden" onchange="handleSheetImportFile(this.files[0])" />
+                </label>
+              </div>
+              <div id="sheet-import-preview" class="hidden space-y-3"></div>
+            </div>
+          `,
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Batal</button>
+            <button id="btn-confirm-sheet-import" onclick="executeSheetImport()" disabled class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark disabled:opacity-40">Masukkan ke Tabel</button>
+          `
+        );
+      };
+
+      window.handleSheetImportFile = async function (file) {
+        if (!file) return;
+        const sh = getActiveSheet();
+        const previewEl = document.getElementById('sheet-import-preview');
+        if (previewEl) {
+          previewEl.classList.remove('hidden');
+          previewEl.innerHTML = `<div class="p-3 rounded-xl bg-blue-50 text-xs text-sheets-blue text-center animate-pulse">Membaca & mengekstrak tabel dari <b>${escapeHtml(file.name)}</b>...</div>`;
+        }
+
+        try {
+          const lowerName = file.name.toLowerCase();
+          const parsedSheets = [];
+
+          if (lowerName.endsWith('.pdf')) {
+            const buf = await file.arrayBuffer();
+            const matrix = await parsePdfToMatrix(buf, sh);
+            const parsed = parseMatrixIntoSheetSections(matrix, null, sh);
+            if (parsed.headers.length > 0 && parsed.sections.some(sec => sec.rows.length > 0)) {
+              parsedSheets.push({ name: file.name.replace(/\.pdf$/i, '').trim() || 'IMPORT PDF', headers: parsed.headers, sections: parsed.sections });
+            }
+          } else if (lowerName.endsWith('.docx')) {
+            if (!window.mammoth) throw new Error('Library Mammoth.js belum termuat. Periksa koneksi internet.');
+            const buf = await file.arrayBuffer();
+            const res = await mammoth.convertToHtml({ arrayBuffer: buf });
+            const matrix = parseHtmlTablesToMatrix(res.value || '');
+            const parsed = parseMatrixIntoSheetSections(matrix, null, sh);
+            if (parsed.headers.length > 0 && parsed.sections.some(sec => sec.rows.length > 0)) {
+              parsedSheets.push({ name: file.name.replace(/\.docx$/i, '').trim() || 'IMPORT DOCS', headers: parsed.headers, sections: parsed.sections });
+            }
+          } else if (lowerName.endsWith('.doc')) {
+            const txt = await file.text();
+            if (/<table|<html/i.test(txt)) {
+              const matrix = parseHtmlTablesToMatrix(txt);
+              const parsed = parseMatrixIntoSheetSections(matrix, null, sh);
+              if (parsed.headers.length > 0 && parsed.sections.some(sec => sec.rows.length > 0)) {
+                parsedSheets.push({ name: file.name.replace(/\.doc$/i, '').trim() || 'IMPORT DOC', headers: parsed.headers, sections: parsed.sections });
+              }
+            } else {
+              showToast('Format .doc lama biner tidak didukung browser. Simpan sebagai .docx atau .pdf terlebih dahulu.', 'warning');
+              if (previewEl) previewEl.classList.add('hidden');
+              return;
+            }
+          } else if (lowerName.endsWith('.csv')) {
+            const text = await file.text();
+            const matrix = parseCsvTextToMatrix(text);
+            const parsed = parseMatrixIntoSheetSections(matrix, null, sh);
+            parsedSheets.push({ name: file.name.replace(/\.csv$/i, '').trim() || 'IMPORT CSV', headers: parsed.headers, sections: parsed.sections });
+          } else {
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(buf, { type: 'array' });
+            wb.SheetNames.forEach(sName => {
+              const ws = wb.Sheets[sName];
+              const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+              const parsed = parseMatrixIntoSheetSections(matrix, ws, sh);
+              if (parsed.headers.length > 0 && parsed.sections.some(sec => sec.rows.length > 0)) {
+                parsedSheets.push({ name: sName, headers: parsed.headers, sections: parsed.sections });
+              }
+            });
+          }
+
+          if (parsedSheets.length === 0 || parsedSheets.every(ps => ps.headers.length === 0)) {
+            showToast('Tidak ditemukan tabel teks yang dapat dibaca pada file tersebut (pastikan PDF bukan hasil scan gambar).', 'error');
+            if (previewEl) previewEl.classList.add('hidden');
+            return;
+          }
+
+          const allHeaders = [];
+          const seen = new Set();
+          parsedSheets.forEach(ps => {
+            ps.headers.forEach(h => {
+              const k = h.toUpperCase();
+              if (!seen.has(k)) {
+                seen.add(k);
+                allHeaders.push({ key: k, label: h, target: autoDetectTargetForImportHeader(h, sh) });
+              }
+            });
+          });
+
+          sheetImportState = {
+            fileName: file.name,
+            sheets: parsedSheets,
+            selectedSheetIdx: parsedSheets.length > 1 ? 'all' : '0',
+            targetMode: parsedSheets.length > 1 ? 'new_tabs' : 'append',
+            autoFillDb: true,
+            mappings: allHeaders
+          };
+          renderSheetImportPreview();
+        } catch (err) {
+          console.error(err);
+          showToast(`Gagal membaca file: ${err.message || 'format tidak dikenali'}`, 'error');
+          if (previewEl) previewEl.classList.add('hidden');
+        }
+      };
+
+      /* =======================================================================
+         PERBAIKAN 7: AI 5W+1H & AKSI INPUT / EDIT / HAPUS DATABASE MASTER
+         ======================================================================= */
+      function parsePersonFieldsFromText(rawLine) {
+        const line = String(rawLine || '').trim().replace(/^(?:[-•*]\s*|\d+[\.\)]\s*)/, '').trim();
+        if (!line) return null;
+
+        const rec = { nama: '', nim: '', pangkat: '', prodi: '', cohort: '', jk: '' };
+
+        // 1) Pola Key: Value (nama: Budi, nim: 3202..., prodi: Informatika, pangkat: Sersan Kadet, cohort: 5, L/P: L)
+        const kvRegex = /\b(nama(?:\s+lengkap)?|nim|nrp|prodi|program\s+studi|pangkat|cohort|angkatan|l\/p|jk|jenis\s+kelamin|kelamin|gender)\s*(?::|=|\badalah\b|\byaitu\b)?\s*([^,;|\n]+)/gi;
+        let kvMatches = 0;
+        let m;
+        while ((m = kvRegex.exec(line)) !== null) {
+          kvMatches++;
+          const kRaw = m[1].toLowerCase();
+          const val = m[2].trim();
+          if (kRaw.startsWith('nama')) rec.nama = val;
+          else if (kRaw === 'nim' || kRaw === 'nrp') rec.nim = val.replace(/\s+/g, '');
+          else if (kRaw.startsWith('prodi') || kRaw.startsWith('program')) rec.prodi = val;
+          else if (kRaw === 'pangkat') rec.pangkat = val;
+          else if (kRaw === 'cohort' || kRaw === 'angkatan') rec.cohort = val;
+          else rec.jk = normalizeGender(val);
+        }
+        if (kvMatches >= 1 && rec.nama) return rec;
+
+        // 2) Pola berpemisah | atau ; atau tab atau koma (contoh: Budi Santoso | 3202401001 | Informatika | Sersan Kadet | Cohort 5 | L)
+        const delim = line.includes('|') ? '|' : (line.includes('\t') ? '\t' : (line.includes(';') ? ';' : ','));
+        const parts = line.split(delim).map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          const leftovers = [];
+          parts.forEach(p => {
+            if (!rec.nim && /^\d{6,}$/.test(p.replace(/[\s\-]/g, ''))) {
+              rec.nim = p.replace(/[\s\-]/g, '');
+            } else if (!rec.jk && /^(l|p|laki-?laki|perempuan|pria|wanita)$/i.test(p)) {
+              rec.jk = normalizeGender(p);
+            } else if (!rec.cohort && /^(?:cohort|co|angkatan)\s*\.?\s*[0-9a-zA-Z]+$/i.test(p)) {
+              rec.cohort = p;
+            } else if (!rec.pangkat && /(kadet|sersan|kopral|prajurit|mayor)/i.test(p)) {
+              rec.pangkat = p;
+            } else if (!rec.prodi && matchProdiFromText(p.toLowerCase())) {
+              rec.prodi = matchProdiFromText(p.toLowerCase()) || p;
+            } else {
+              leftovers.push(p);
+            }
+          });
+          if (!rec.nama && leftovers.length > 0) rec.nama = leftovers.shift();
+          if (!rec.prodi && leftovers.length > 0) rec.prodi = leftovers.shift();
+          if (!rec.pangkat && leftovers.length > 0) rec.pangkat = leftovers.shift();
+          if (!rec.cohort && leftovers.length > 0) rec.cohort = leftovers.shift();
+          return rec.nama ? rec : null;
+        }
+
+        // 3) Kalimat natural 1 baris: "Budi Santoso nim 3202401001 prodi Informatika cohort 5 laki-laki"
+        let rest = line;
+        const mNim = rest.match(/\b(?:nim|nrp)?\s*(\d{6,})\b/i);
+        if (mNim) { rec.nim = mNim[1]; rest = rest.replace(mNim[0], ' '); }
+        const mCoh = rest.match(/\b(?:cohort|co|angkatan)\s*\.?\s*([0-9a-zA-Z]+)\b/i);
+        if (mCoh) { rec.cohort = `Cohort ${mCoh[1]}`; rest = rest.replace(mCoh[0], ' '); }
+        const mJk = rest.match(/\b(laki-?laki|perempuan|pria|wanita)\b/i);
+        if (mJk) { rec.jk = normalizeGender(mJk[1]); rest = rest.replace(mJk[0], ' '); }
+        const mPkt = rest.match(/\b(?:pangkat\s+)?((?:sersan|kopral|prajurit|mayor)(?:\s+(?:mayor|satu|dua|kepala|1|2))?\s+kadet)\b/i);
+        if (mPkt) { rec.pangkat = mPkt[1].trim(); rest = rest.replace(mPkt[0], ' '); }
+        const mPr = rest.match(/\bprodi\s+([a-zA-Z\s]{3,30}?)(?=\s+(?:nim|pangkat|cohort|angkatan|l\/p|jk|laki|perempuan|$))/i);
+        if (mPr) { rec.prodi = mPr[1].trim(); rest = rest.replace(mPr[0], ' '); }
+        else {
+          const hitPr = matchProdiFromText(rest.toLowerCase());
+          if (hitPr) { rec.prodi = hitPr; rest = rest.replace(new RegExp(hitPr, 'i'), ' '); }
+        }
+        rec.nama = rest.replace(/\b(?:nama|bernama|personel|kadet|dengan|jenis\s+kelamin)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+        return rec.nama.length >= 2 ? rec : null;
+      }
+
+      function parseDatabaseMasterCommands(rawText) {
+        const actions = [];
+        const unmatched = [];
+        const lower = rawText.toLowerCase().trim();
+        const isDbIntent = /\b(database\s*master|db\s*master|ke\s+database|di\s+database|dari\s+database|data\s+master)\b/i.test(lower) ||
+          (ui.currentView === 'database' && /^(?:tambah|tambahkan|input|masukkan|simpan|daftarkan|update|ubah|edit|hapus)\b/i.test(lower));
+
+        if (!isDbIntent) return null;
+
+        // 1) Hapus personel dari Database Master
+        const mDel = rawText.match(/^(?:tolong\s+)?(?:hapus|buang|keluarkan)\s+(?:personel\s+|nama\s+)?(.+?)\s+dari\s+(?:database(?:\s*master)?|db(?:\s*master)?|data\s*master)/i);
+        if (mDel) {
+          const names = mDel[1].split(/\s*(?:,|\s+dan\s+)\s*/i).map(s => s.trim()).filter(Boolean);
+          names.forEach(nm => {
+            const { candidates, cleanedQuery } = findPersonCandidatesLocal(nm);
+            if (candidates.length > 0) {
+              actions.push({
+                checked: true,
+                type: 'delete_db_person',
+                personId: candidates[0].id,
+                personName: candidates[0].nama,
+                label: `Hapus "${candidates[0].nama}" dari Database Master`
+              });
+            } else {
+              unmatched.push(`DB Hapus: ${cleanedQuery}`);
+            }
+          });
+          return { summary: `Perintah hapus Database Master (${actions.length} personel).`, assignments: [], actions, unmatched };
+        }
+
+        // 2) Update personel di Database Master
+        const mUpd = rawText.match(/^(?:tolong\s+)?(?:update|ubah|edit|perbarui)\s+(?:data\s+)?(?:di\s+)?(?:database(?:\s*master)?|db(?:\s*master)?|data\s*master)?\s*(.+?)\s+(nim|prodi|pangkat|cohort|l\/p|jk|jenis\s+kelamin|nama)\s+(?:jadi|menjadi|ke|=|:)\s+(.+)$/i);
+        if (mUpd) {
+          const targetQ = mUpd[1].replace(/\b(?:di|pada|database|master|db|data|personel)\b/gi, ' ').trim();
+          const fieldRaw = mUpd[2].toLowerCase();
+          const valRaw = mUpd[3].trim();
+          const keyMap = { 'nim': 'nim', 'prodi': 'prodi', 'pangkat': 'pangkat', 'cohort': 'cohort', 'l/p': 'jk', 'jk': 'jk', 'jenis kelamin': 'jk', 'nama': 'nama' };
+          const key = keyMap[fieldRaw] || 'prodi';
+          const { candidates, cleanedQuery } = findPersonCandidatesLocal(targetQ);
+          if (candidates.length > 0) {
+            actions.push({
+              checked: true,
+              type: 'update_db_person',
+              personId: candidates[0].id,
+              personName: candidates[0].nama,
+              data: { [key]: key === 'jk' ? normalizeGender(valRaw) : valRaw },
+              label: `Update Database Master: ${candidates[0].nama} (${key.toUpperCase()} → ${valRaw})`
+            });
+          } else {
+            unmatched.push(`DB Update: ${cleanedQuery}`);
+          }
+          return { summary: `Perintah update Database Master.`, assignments: [], actions, unmatched };
+        }
+
+        // 3) Tambah 1 atau banyak personel ke Database Master
+        const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        lines.forEach((line, idx) => {
+          const strippedLead = line.replace(
+            /^(?:tolong\s+)?(?:tambah(?:kan|in)?|input(?:kan)?|masukkan|masukin|simpan|daftarkan)\s*(?:personel\s+|data\s+|kadet\s+|baru\s+)*(?:ke|di)?\s*(?:database(?:\s*master)?|db(?:\s*master)?|data\s*master)?\s*[:\-]?\s*/i,
+            ''
+          ).trim();
+          if (!strippedLead) return;
+          // Lewati baris header semata ("NAMA | NIM | PRODI...")
+          if (idx === 0 && /^(nama\s*[|;,\t]\s*nim)/i.test(strippedLead)) return;
+
+          const parsed = parsePersonFieldsFromText(strippedLead);
+          if (parsed && parsed.nama) {
+            const exists = appData.database.find(p =>
+              (parsed.nim && normalizeNimKey(p.nim) === normalizeNimKey(parsed.nim)) ||
+              normalizePersonNameKey(p.nama) === normalizePersonNameKey(parsed.nama)
+            );
+            const meta = [parsed.nim, parsed.prodi, parsed.pangkat, parsed.cohort, parsed.jk].filter(Boolean).join(' • ');
+            actions.push({
+              checked: true,
+              type: 'add_db_person',
+              data: parsed,
+              label: `${exists ? '⚠️ (Sudah ada di DB) ' : '🆕 '}Input ke Database Master: ${parsed.nama}${meta ? ` (${meta})` : ''}`
+            });
+          } else {
+            unmatched.push(strippedLead);
+          }
+        });
+
+        return {
+          summary: actions.length > 0
+            ? `Siap memasukkan ${actions.length} personel ke Database Master.`
+            : 'Format input Database Master belum terbaca. Contoh: "Tambah ke database master: Budi Santoso | 3202401001 | Informatika | Sersan Kadet | Cohort 5 | L"',
+          assignments: [],
+          actions,
+          unmatched
+        };
+      }
+
+      // MESIN JAWAB PERTANYAAN 5W+1H BERBASIS DATA REAL-TIME
+      function tryAnswer5W1HQuestion(rawText) {
+        const text = rawText.trim();
+        const low = text.toLowerCase();
+        const isQuestion = /\?$/.test(text) ||
+          /^(?:apa(?:kah)?|siapa(?:kah)?|kapan|dimana|di\s+mana|mengapa|kenapa|bagaimana|gimana|berapa|cek\s+info|info|tampilkan|sebutkan|jelaskan)\b/i.test(low);
+        if (!isQuestion) return null;
+
+        recomputeAnalytics();
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        const totalDb = appData.database.length;
+        const dbL = appData.database.filter(p => normalizeGender(p.jk) === 'L').length;
+        const dbP = appData.database.filter(p => normalizeGender(p.jk) === 'P').length;
+
+        // Helper cari personel yang disebut dalam pertanyaan
+        const extractMentionedPerson = () => {
+          const cleaned = text
+            .replace(/\?/g, '')
+            .replace(/\b(apa|apakah|siapa|kapan|dimana|di mana|mengapa|kenapa|bagaimana|gimana|berapa|saja|yang|yg|pernah|sudah|sedang|diikuti|tugas|bertugas|kegiatan|terdaftar|ada|di|sheet|tab|sub|bagian|prodi|nim|pangkat|cohort|bentrok|ganda|duplikat|milik|punya|nya|itu|ini)\b/gi, ' ')
+            .replace(/\s+/g, ' ').trim();
+          if (cleaned.length < 3) return null;
+          const { candidates } = findPersonCandidatesLocal(cleaned);
+          return candidates[0] || null;
+        };
+
+        // 1) BAGAIMANA CARA (Panduan fitur)
+        if (/^(?:bagaimana|gimana)\s+(?:cara|caranya)/i.test(low)) {
+          if (/pdf|doc|word|import/i.test(low)) {
+            return { title: 'Cara Import Tabel dari PDF / Docs / Excel', bullets: ['Klik tombol <b>Import</b> di header kiri Editor.', 'Pilih atau seret file <b>.pdf, .docx, .doc, .xlsx,</b> atau <b>.csv</b>.', 'Periksa pemetaan kolom otomatis (NAMA, NIM, PRODI, dll.), lalu klik <b>Masukkan ke Tabel</b>.'] };
+          }
+          if (/copy|salin|paste|tempel|sheet/i.test(low)) {
+            return { title: 'Cara Copy-Paste Antar Sheet', bullets: ['Klik <b>Salin</b> di toolbar (atau aktifkan <b>Pilih Baris</b> lalu klik <b>Salin Terpilih</b>).', 'Pindah ke tab atau dokumen lain, lalu klik <b>Tempel</b> di toolbar.', 'Anda juga bisa langsung menekan <b>Ctrl+V</b> di dalam sel tabel untuk menempel data dari Excel/Google Sheets.'] };
+          }
+          if (/ganda|duplikat|dobel/i.test(low)) {
+            return { title: 'Cara Cek & Hapus Data Ganda', bullets: ['Klik tombol <b>Cek Ganda</b> di toolbar Editor (atau klik tombol <b>Hapus Ganda</b> pada banner kuning).', 'Pilih prioritas sheet yang ingin disisakan secara massal atau pilih radio button per personel.', 'Klik <b>Hapus Duplikasi</b> — sistem hanya menghapus sisanya dan tetap mendukung Undo (Ctrl+Z).'] };
+          }
+          if (/sub|judul/i.test(low)) {
+            return { title: 'Cara Menghapus Judul Sub', bullets: ['Klik tombol <b>Hapus Judul</b> di pojok kanan baris judul Sub pada tabel.', 'Tabel akan langsung tampil bersih tanpa baris judul Sub.', 'Jika ingin memunculkan kembali, klik tombol <b>+ Judul Sub</b> di sebelah dropdown Sub aktif.'] };
+          }
+          if (/database\s*master|db/i.test(low)) {
+            return { title: 'Cara Input Data ke Database Master via AI', bullets: ['Ketik: <code>Tambah ke database master: Budi Santoso | 3202401001 | Informatika | Sersan Kadet | Cohort 5 | L</code>', 'Untuk edit: <code>Update database master Budi Santoso prodi jadi Teknik Elektro</code>', 'Untuk hapus: <code>Hapus Budi Santoso dari database master</code>'] };
+          }
+        }
+
+        // 2) SIAPA / DIMANA / MENGAPA terkait GANDA atau BENTROK
+        if (/\b(ganda|duplikat|dobel)\b/i.test(low)) {
+          if (!wb) return { title: 'Status Data Ganda', bullets: ['Buka salah satu dokumen spreadsheet terlebih dahulu untuk mengecek data ganda di dalam dokumen tersebut.'] };
+          const dups = Array.from((ui.analytics.workbookDuplicates.get(wb.id) || new Map()).values());
+          if (dups.length === 0) {
+            return { title: `Data Ganda di "${wb.name}"`, bullets: ['✓ Tidak ditemukan nama ganda di seluruh sheet dokumen ini.'] };
+          }
+          return {
+            title: `Ditemukan ${dups.length} Personel Ganda di "${wb.name}"`,
+            bullets: dups.slice(0, 12).map(arr =>
+              `<b>${escapeHtml(arr[0].personName)}</b> (${arr.length}x): ${arr.map(o => `${escapeHtml(o.sheetName)} › ${escapeHtml(o.sectionTitle)}`).join(' • ')}`
+            ),
+            note: 'Gunakan tombol "Cek Ganda" di toolbar untuk menghapus duplikasi dan memilih sheet yang disisakan.'
+          };
+        }
+
+        if (/\b(bentrok|konflik)\b/i.test(low)) {
+          const pairs = ui.analytics.allConflictPairs || [];
+          if (pairs.length === 0) {
+            return { title: 'Status Konflik Jadwal', bullets: ['✓ Tidak ada personel yang bentrok jadwal di tanggal yang sama.'] };
+          }
+          return {
+            title: `Alasan & Daftar ${pairs.length} Konflik Jadwal`,
+            bullets: pairs.slice(0, 10).map(recs =>
+              `<b>${escapeHtml(recs[0].personName)}</b> bentrok pada <b>${formatShortDateId(recs[0].date)}</b> karena terdaftar bersamaan di: ${recs.map(r => `${escapeHtml(r.workbookName)} (${escapeHtml(r.sheetName)})`).join(' dan ')}.`
+            )
+          };
+        }
+
+        // 3) SIAPA yang belum pernah tugas / paling sering tugas
+        if (/\b(belum\s+pernah|belum\s+tugas|0x|jarang)\b/i.test(low)) {
+          const wantProdi = matchProdiFromText(low);
+          const wantJk = /\b(perempuan|wanita|putri)\b/i.test(low) ? 'P' : (/\b(laki|pria|putra)\b/i.test(low) ? 'L' : '');
+          const list = appData.database.filter(p => {
+            if (getPersonAssignmentCount(p.id) > 0) return false;
+            if (wantProdi && String(p.prodi || '').toLowerCase() !== wantProdi.toLowerCase()) return false;
+            if (wantJk && normalizeGender(p.jk) !== wantJk) return false;
+            return true;
+          });
+          return {
+            title: `Personel Belum Pernah Bertugas (${list.length} orang)`,
+            bullets: list.length === 0
+              ? ['Semua personel pada filter tersebut sudah pernah ditugaskan.']
+              : list.slice(0, 15).map(p => `<b>${escapeHtml(p.nama)}</b> — ${escapeHtml(p.prodi || '-')} ${escapeHtml(p.cohort || '')} (${normalizeGender(p.jk) || '-'})`),
+            note: list.length > 15 ? `Menampilkan 15 dari ${list.length} personel.` : ''
+          };
+        }
+
+        if (/\b(paling\s+sering|terbanyak|paling\s+banyak)\b/i.test(low)) {
+          const ranked = appData.database
+            .map(p => ({ p, cnt: getPersonAssignmentCount(p.id) }))
+            .filter(x => x.cnt > 0)
+            .sort((a, b) => b.cnt - a.cnt);
+          return {
+            title: 'Personel dengan Penugasan Terbanyak',
+            bullets: ranked.length === 0
+              ? ['Belum ada catatan penugasan pada dokumen mana pun.']
+              : ranked.slice(0, 10).map((x, i) => `${i + 1}. <b>${escapeHtml(x.p.nama)}</b> (${escapeHtml(x.p.prodi || '-')}) — <b>${x.cnt}x tugas</b>`)
+          };
+        }
+
+        // 4) KAPAN kegiatan / dokumen tertentu atau jadwal personel
+        if (/^kapan\b/i.test(low)) {
+          const p = extractMentionedPerson();
+          if (p) {
+            const hist = ui.analytics.personHistory.get(p.id) || ui.analytics.personHistory.get(getCanonicalKeyForDbPerson(p)) || [];
+            return {
+              title: `Jadwal Penugasan: ${p.nama}`,
+              bullets: hist.length === 0
+                ? [`${escapeHtml(p.nama)} belum terjadwal pada kegiatan mana pun.`]
+                : hist.map(h => `<b>${formatShortDateId(h.date)}</b> — ${escapeHtml(h.workbookName)} › ${escapeHtml(h.sheetName)} (${escapeHtml(h.sectionTitle)}${h.bagian ? ', ' + escapeHtml(h.bagian) : ''})`)
+            };
+          }
+          const matchedSheets = [];
+          appData.workbooks.forEach(w => w.sheets.forEach(s => {
+            const txt = `${w.name} ${s.tabName}`.toLowerCase();
+            if (low.split(/\s+/).some(tok => tok.length >= 4 && txt.includes(tok))) {
+              matchedSheets.push({ wb: w.name, tab: s.tabName, date: s.eventDate || w.eventDate });
+            }
+          }));
+          const list = matchedSheets.length > 0 ? matchedSheets : appData.workbooks.map(w => ({ wb: w.name, tab: `${w.sheets.length} tab`, date: w.eventDate }));
+          return {
+            title: 'Jadwal Tanggal Kegiatan',
+            bullets: list.length === 0
+              ? ['Belum ada dokumen kegiatan tersimpan.']
+              : list.slice(0, 12).map(x => `<b>${escapeHtml(x.wb)}</b> (${escapeHtml(x.tab)}) — 📅 <b>${formatShortDateId(x.date)}</b>`)
+          };
+        }
+
+        // 5) BERAPA (Statistik & Jumlah)
+        if (/^berapa\b/i.test(low)) {
+          const wantProdi = matchProdiFromText(low);
+          if (wantProdi) {
+            const matches = appData.database.filter(p => String(p.prodi || '').toLowerCase() === wantProdi.toLowerCase());
+            const ml = matches.filter(p => normalizeGender(p.jk) === 'L').length;
+            const mp = matches.filter(p => normalizeGender(p.jk) === 'P').length;
+            return {
+              title: `Jumlah Personel Prodi ${wantProdi}`,
+              bullets: [`Total di Database Master: <b>${matches.length} orang</b> (L: ${ml} • P: ${mp}).`]
+            };
+          }
+          const tabFilled = sh ? sh.sections.reduce((s, sc) => s + sc.rows.filter(isRowHasContent).length, 0) : 0;
+          const wbFilled = wb ? countWorkbookPersonnel(wb) : 0;
+          return {
+            title: 'Ringkasan Jumlah Data RIDUSheets',
+            bullets: [
+              `<b>Database Master:</b> ${totalDb} personel (L: ${dbL} • P: ${dbP}).`,
+              `<b>Total Dokumen:</b> ${appData.workbooks.length} dokumen spreadsheet.`,
+              wb ? `<b>Dokumen Aktif (${escapeHtml(wb.name)}):</b> ${wbFilled} personel di ${wb.sheets.length} tab.` : '',
+              sh ? `<b>Tab Aktif (${escapeHtml(sh.tabName)}):</b> ${tabFilled} personel di ${sh.sections.length} Sub.` : ''
+            ].filter(Boolean)
+          };
+        }
+
+        // 6) SIAPA / APA / DI MANA tentang 1 personel spesifik
+        const person = extractMentionedPerson();
+        if (person) {
+          const hist = ui.analytics.personHistory.get(person.id) || ui.analytics.personHistory.get(getCanonicalKeyForDbPerson(person)) || [];
+          return {
+            title: `Profil & Riwayat: ${person.nama}`,
+            bullets: [
+              `<b>Identitas:</b> NIM ${escapeHtml(person.nim || '-')} • Prodi ${escapeHtml(person.prodi || '-')} • Pangkat ${escapeHtml(person.pangkat || '-')} • ${escapeHtml(person.cohort || '-')} • ${normalizeGender(person.jk) || '-'}`,
+              `<b>Total Penugasan:</b> ${hist.length}x`,
+              ...(hist.length === 0
+                ? ['<b>Lokasi Terdaftar:</b> Belum terdaftar di dokumen/sheet mana pun.']
+                : hist.map(h => `<b>Lokasi:</b> ${escapeHtml(h.workbookName)} › ${escapeHtml(h.sheetName)} › Sub ${escapeHtml(h.sectionTitle)}${h.bagian ? ` (${escapeHtml(h.bagian)})` : ''} • 📅 ${formatShortDateId(h.date)}`))
+            ]
+          };
+        }
+
+        // 7) APA SAJA tab/prodi/dokumen atau ringkasan umum
+        if (/\bprodi\b/i.test(low)) {
+          const prodis = [...new Set(appData.database.map(p => String(p.prodi || '').trim()).filter(Boolean))].sort();
+          return {
+            title: `Daftar Prodi di Database (${prodis.length} Prodi)`,
+            bullets: prodis.map(pr => `<b>${escapeHtml(pr)}</b>: ${appData.database.filter(p => p.prodi === pr).length} personel`)
+          };
+        }
+
+        if (wb && /\b(tab|sheet|sub)\b/i.test(low)) {
+          return {
+            title: `Struktur Dokumen "${wb.name}"`,
+            bullets: wb.sheets.map(s => {
+              const cnt = s.sections.reduce((acc, sc) => acc + sc.rows.filter(isRowHasContent).length, 0);
+              return `<b>${escapeHtml(s.tabName)}</b> (${formatShortDateId(s.eventDate || wb.eventDate)}) — ${cnt} personel`;
+            })
+          };
+        }
+
+        // Fallback 5W+1H ringkasan komprehensif
+        return {
+          title: 'Ringkasan Informasi RIDUSheets',
+          bullets: [
+            `<b>Database Master:</b> ${totalDb} personel (L: ${dbL}, P: ${dbP}).`,
+            `<b>Dokumen Tersimpan:</b> ${appData.workbooks.length} dokumen.`,
+            `<b>Konflik Jadwal Aktif:</b> ${ui.analytics.totalConflictCount} konflik.`,
+            wb ? `<b>Data Ganda di "${escapeHtml(wb.name)}":</b> ${(ui.analytics.workbookDuplicates.get(wb.id) || new Map()).size} personel.` : ''
+          ].filter(Boolean),
+          note: 'Anda bisa bertanya lebih spesifik seperti "Siapa yang belum pernah tugas?", "Dimana Budi terdaftar?", "Kapan Upacara dilaksanakan?", atau "Kenapa ada konflik jadwal?".'
+        };
+      }
+
+      // Override openAiInputModal agar berfungsi dari Editor MAUPUN Database Master
+      window.openAiInputModal = function () {
+        const isDbView = ui.currentView === 'database';
+        const sec = !isDbView ? getActiveSection() : null;
+        ui.aiPreviewPlan = null;
+
+        openModal(
+          '✨ RIDU Intelligence',
+          `
+            <div class="space-y-3">
+              <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11.5px] text-emerald-950 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+  <span class="font-bold text-emerald-900">✨ Siap bantu:</span>
+  <span>Tanya Data 5W+1H</span> •
+  <span>Auto-Isi Tabel</span> •
+  <span>Input Database</span>
+</div>
+              <div>
+                <textarea
+                  id="ai-instruction-input"
+                  rows="5"
+                  onkeydown="if((event.ctrlKey || event.metaKey) && event.key === 'Enter'){ event.preventDefault(); runAiDetection(); }"
+                  placeholder="${isDbView
+                    ? 'Contoh: Tambah ke database: Nama | NIM | Prodi | Pangkat | Cohort | L/P — atau ajukan pertanyaan 5W+1H...'
+                    : 'Contoh: Tanya 5W+1H, input ke database master, atau paste list nama personel...'}"
+                  class="w-full p-3 text-xs border border-gray-300 rounded-xl outline-none focus:border-sheets-blue font-sans"
+                ></textarea>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-gray-500 gap-2 flex-wrap">
+                <span>Konteks: <b class="text-sheets-greenDark">${isDbView ? 'Database Master' : escapeHtml((!sec?.hideTitle && sec?.title) ? sec.title : 'Tabel Aktif')}</b></span>
+                <span>Mode: <b class="${isAiProxyEnabled() ? 'text-indigo-600' : 'text-sheets-greenDark'}">${isAiProxyEnabled() ? 'Hybrid AI' : 'Lokal'}</b> • <b>${appData.database.length}</b> pers • <b>Ctrl+Enter</b></span>
+              </div>
+              <div id="ai-result-area" class="hidden space-y-2.5 pt-2 border-t border-gray-200"></div>
+            </div>
+          `,
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Tutup</button>
+            <button id="btn-run-ai" onclick="runAiDetection()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white hover:from-blue-700 hover:to-sky-600 shadow-xs">✨ Proses</button>
+            <button id="btn-apply-ai" onclick="applyAiAssignments()" class="hidden px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark">Jalankan Aksi</button>
+          `
+        );
+        setTimeout(() => document.getElementById('ai-instruction-input')?.focus(), 80);
+      };
+
+      window.copyAiAnswerText = function () {
+        const el = document.getElementById('ai-answer-box');
+        if (!el) return;
+        navigator.clipboard?.writeText(el.innerText || '').then(() => showToast('Jawaban AI disalin!', 'success'));
+      };
+
+      const _origCallProxy = window.callRiduAiProxy;
+      window.callRiduAiProxy = async function (instruction) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 18000);
+        try {
+          const ctx = buildCompactAiContext(instruction);
+          ctx.workbooksSummary = appData.workbooks.map(w => ({
+            name: w.name,
+            eventDate: w.eventDate || '',
+            tabs: w.sheets.map(s => ({ name: s.tabName, date: s.eventDate || w.eventDate || '' })),
+            duplicates: (ui.analytics.workbookDuplicates.get(w.id) || new Map()).size
+          }));
+          ctx.conflictsCount = ui.analytics.totalConflictCount;
+
+          const res = await fetch(OWNER_CONFIG.aiProxyUrl.trim(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ instruction, context: ctx }),
+            signal: controller.signal
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data || (!data.answer && (!data.plan || (!Array.isArray(data.plan.steps) && !data.plan.answer)))) {
+            throw new Error(data?.error || 'Format respons proxy tidak valid');
+          }
+          return data;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      };
+
+      window.runAiDetection = async function () {
+        const instruction = document.getElementById('ai-instruction-input')?.value.trim();
+        if (!instruction) { showToast('Masukkan pertanyaan atau perintah terlebih dahulu!', 'warning'); return; }
+
+        const resultArea = document.getElementById('ai-result-area');
+        const runBtn = document.getElementById('btn-run-ai');
+        const applyBtn = document.getElementById('btn-apply-ai');
+        resultArea.classList.remove('hidden');
+
+        // 1) Cek apakah perintah khusus Database Master (langsung diproses akurat secara lokal)
+        const dbPlan = parseDatabaseMasterCommands(instruction);
+        if (dbPlan) {
+          dbPlan.engineMode = 'local';
+          dbPlan.providerLabel = 'Database Master AI';
+          ui.aiPreviewPlan = dbPlan;
+          runBtn.textContent = '✨ Proses Ulang';
+          renderAiPreview();
+          return;
+        }
+
+        // 2) Cek apakah pertanyaan 5W+1H
+        const localQa = tryAnswer5W1HQuestion(instruction);
+
+        const activeSec = ui.currentView === 'editor' ? getActiveSection() : null;
+        const defaultSecTitle = activeSec ? activeSec.title : '';
+        let plan = null;
+
+        if (isAiProxyEnabled() && ui.currentView === 'editor') {
+          runBtn.disabled = true;
+          runBtn.textContent = 'Memproses...';
+          applyBtn.classList.add('hidden');
+          resultArea.innerHTML = `<div class="p-3.5 text-center text-xs text-indigo-700 bg-indigo-50 rounded-xl animate-pulse">✨ RIDU Intelligence sedang menganalisis...</div>`;
+          try {
+            const proxyResp = await callRiduAiProxy(instruction);
+            const cloudAnswer = proxyResp.answer || proxyResp.plan?.answer || '';
+            if (proxyResp.plan?.steps?.length) {
+              plan = compileAiStepsToPlan(proxyResp, defaultSecTitle);
+            } else {
+              plan = { summary: 'Jawaban dari RIDU Intelligence:', assignments: [], actions: [], unmatched: [], engineMode: 'cloud', providerLabel: proxyResp.provider || 'Cloud AI' };
+            }
+            if (cloudAnswer) {
+              plan.answer = { title: 'Jawaban RIDU Intelligence', bullets: [escapeHtml(cloudAnswer).replace(/\n/g, '<br/>')] };
+            } else if (localQa && plan.assignments.length === 0 && plan.actions.length === 0) {
+              plan.answer = localQa;
+            }
+          } catch (err) {
+            if (localQa) {
+              plan = { summary: 'Dijawab langsung dari data aktif Anda:', assignments: [], actions: [], unmatched: [], answer: localQa, engineMode: 'local_fallback', providerLabel: '5W+1H Lokal' };
+            } else {
+              plan = runLocalInstructionEngine(instruction, defaultSecTitle);
+              plan.engineMode = 'local_fallback';
+              plan.providerLabel = 'Lokal (Fallback)';
+            }
+          } finally {
+            runBtn.disabled = false;
+          }
+        } else if (localQa) {
+          plan = { summary: 'Dijawab langsung dari data aktif Anda:', assignments: [], actions: [], unmatched: [], answer: localQa, engineMode: 'local', providerLabel: '5W+1H Lokal' };
+        } else if (ui.currentView === 'editor') {
+          plan = runLocalInstructionEngine(instruction, defaultSecTitle);
+          plan.engineMode = 'local';
+          plan.providerLabel = 'Lokal';
+        } else {
+          plan = { summary: 'Ketik pertanyaan 5W+1H atau perintah input Database Master (misal: "Tambah ke database master: Nama | NIM | Prodi | Pangkat | Cohort | L").', assignments: [], actions: [], unmatched: [], engineMode: 'local', providerLabel: 'Lokal' };
+        }
+
+        runBtn.textContent = '✨ Proses Ulang';
+        ui.aiPreviewPlan = plan;
+        renderAiPreview();
+      };
+
+      const _origRenderAiPreview = window.renderAiPreview;
+      window.renderAiPreview = function () {
+        const plan = ui.aiPreviewPlan;
+        const resultArea = document.getElementById('ai-result-area');
+        const applyBtn = document.getElementById('btn-apply-ai');
+        if (!plan) return;
+
+        // Jika dibuka dari Database Master (tanpa sheet aktif) atau ada jawaban 5W+1H
+        const hasSheet = Boolean(getActiveWorkbook() && getActiveSheet());
+        if (hasSheet) {
+          _origRenderAiPreview();
+        } else {
+          const selectedActionCount = (plan.actions || []).filter(a => a.checked).length;
+          applyBtn.classList.toggle('hidden', selectedActionCount === 0);
+          if (selectedActionCount > 0) applyBtn.textContent = `Jalankan ke Database Master (${selectedActionCount})`;
+          resultArea.innerHTML = `
+            <div class="text-xs font-semibold text-gray-800 flex items-center justify-between gap-2">
+              <span>Hasil RIDU Intelligence</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-emerald-100 text-emerald-800">✨ ${escapeHtml(plan.providerLabel || 'Lokal')}</span>
+            </div>
+            <p class="text-[11px] text-gray-600">${escapeHtml(plan.summary || '')}</p>
+            ${plan.actions?.length ? `
+              <div class="max-h-52 overflow-y-auto divide-y divide-gray-100 border border-blue-200 rounded-xl bg-blue-50/40">
+                ${plan.actions.map((ac, i) => `
+                  <label class="flex items-center gap-2.5 px-2.5 py-2 text-xs text-gray-800 cursor-pointer hover:bg-blue-50/70">
+                    <input type="checkbox" ${ac.checked ? 'checked' : ''} onchange="ui.aiPreviewPlan.actions[${i}].checked = this.checked; renderAiPreview();" class="accent-sheets-blue" />
+                    <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase shrink-0 ${ac.type === 'delete_db_person' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'}">DB</span>
+                    <span class="flex-1 min-w-0 font-medium">${escapeHtml(ac.label)}</span>
+                  </label>`).join('')}
+              </div>` : ''}
+          `;
+        }
+
+        // Sisipkan Kartu Jawaban 5W+1H di bagian paling atas resultArea jika tersedia
+        if (plan.answer) {
+          const ansHtml = `
+            <div id="ai-answer-box" class="p-3.5 rounded-xl bg-indigo-50/80 border border-indigo-200 text-xs text-gray-800 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-indigo-900">💡 ${escapeHtml(plan.answer.title || 'Jawaban')}</div>
+                <button onclick="copyAiAnswerText()" class="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10.5px] font-semibold text-indigo-700 hover:bg-indigo-100">Salin</button>
+              </div>
+              <ul class="list-disc pl-4 space-y-1 text-[11.5px] leading-relaxed">
+                ${(plan.answer.bullets || []).map(b => `<li>${b}</li>`).join('')}
+              </ul>
+              ${plan.answer.note ? `<div class="text-[11px] text-indigo-700 pt-1 border-t border-indigo-200/70">${escapeHtml(plan.answer.note)}</div>` : ''}
+            </div>`;
+          resultArea.insertAdjacentHTML('afterbegin', ansHtml);
+        }
+      };
+
+      const _origApplyAi = window.applyAiAssignments;
+      window.applyAiAssignments = function () {
+        const plan = ui.aiPreviewPlan;
+        if (!plan) return;
+        const chosenActions = (plan.actions || []).filter(a => a.checked);
+        const dbOnlyActions = chosenActions.filter(a => ['add_db_person', 'update_db_person', 'delete_db_person'].includes(a.type));
+
+        // Tangani aksi Database Master secara langsung agar bisa berjalan baik dari Database Master maupun Editor
+        if (dbOnlyActions.length > 0 && dbOnlyActions.length === chosenActions.length && (plan.assignments || []).filter(a => a.checked).length === 0) {
+          let added = 0, updated = 0, deleted = 0;
+          dbOnlyActions.forEach(ac => {
+            if (ac.type === 'add_db_person' && ac.data?.nama) {
+              const rec = { id: uid('p'), nama: '', nim: '', pangkat: '', prodi: '', cohort: '', jk: '' };
+              Object.keys(ac.data).forEach(k => { rec[k] = k === 'jk' ? normalizeGender(ac.data[k]) : String(ac.data[k] || '').trim(); });
+              appData.database.unshift(rec);
+              added++;
+            } else if (ac.type === 'update_db_person' && ac.personId && ac.data) {
+              const p = appData.database.find(x => x.id === ac.personId);
+              if (p) {
+                Object.keys(ac.data).forEach(k => { p[k] = k === 'jk' ? normalizeGender(ac.data[k]) : String(ac.data[k]).trim(); });
+                appData.workbooks.forEach(w => w.sheets.forEach(s => s.sections.forEach(sec => sec.rows.forEach(r => {
+                  if (r.personId === p.id) fillRowWithPerson(r, p, s);
+                }))));
+                updated++;
+              }
+            } else if (ac.type === 'delete_db_person' && ac.personId) {
+              appData.database = appData.database.filter(p => p.id !== ac.personId);
+              deleted++;
+            }
+          });
+          persistState();
+          closeModal();
+          recomputeAnalytics();
+          if (ui.currentView === 'database') { populateDatabaseMasterFilters(); renderDatabaseMasterView(); }
+          else if (ui.currentView === 'editor') { populateFilterDropdowns(); renderEditorAll(); }
+          else renderHomeView();
+
+          const msgs = [];
+          if (added) msgs.push(`${added} ditambah`);
+          if (updated) msgs.push(`${updated} diperbarui`);
+          if (deleted) msgs.push(`${deleted} dihapus`);
+          showToast(`Database Master diperbarui: ${msgs.join(', ')}!`, 'success');
+          return;
+        }
+
+        _origApplyAi();
+      };
+
+      // Sinkronkan badge Tempel saat halaman dimuat
+      window.addEventListener('DOMContentLoaded', () => {
+        updatePasteToolbarBadge();
+      });
+    })();
+  </script>
+<!-- ========================================================================
+       SMOOTH HOLD & DRAG-TO-SELECT BARIS TABEL (60FPS + AUTO-SCROLL)
+       ======================================================================== -->
+  <script>
+    (function initSmoothTableRowDragSelect() {
+      const rowDrag = {
+        pending: false,
+        active: false,
+        pointerType: null, // 'mouse' | 'touch'
+        startIdx: -1,
+        lastIdx: -1,
+        startKey: null,
+        startX: 0,
+        startY: 0,
+        currentY: 0,
+        mode: 'add',       // 'add' | 'remove'
+        baseSelected: null,
+        rowKeys: [],
+        rowEls: [],
+        holdTimer: null,
+        rafId: null,
+        didDragOrHold: false,
+        suppressClickUntil: 0
+      };
+
+      // Dekorasi setiap baris data pada #sheet-tbody agar siap untuk sinkronisasi instan tanpa re-render
+      function decorateTableRowsForDrag() {
+        const container = document.getElementById('sheet-scroll-container');
+        const tbody = document.getElementById('sheet-tbody');
+        if (!tbody) return;
+
+        if (container) {
+          container.classList.toggle('table-select-active', Boolean(ui.tableSelectMode));
+        }
+
+        let flatIdx = 0;
+        Array.from(tbody.children).forEach(tr => {
+          // Tandai checkbox header Sub (jika sedang di mode pilih baris)
+          const secChk = tr.querySelector('th input[type="checkbox"][onchange*="toggleSectionRowsSelection"]');
+          if (secChk) {
+            const m = secChk.getAttribute('onchange')?.match(/toggleSectionRowsSelection\('([^']+)'/);
+            if (m) secChk.dataset.secCheckId = m[1];
+            return;
+          }
+
+          // Identifikasi baris data melalui input sel pertamanya
+          const cellInput = tr.querySelector('input.sheet-cell-input[data-sec-id][data-row-id]');
+          if (!cellInput) return;
+
+          const secId = cellInput.dataset.secId;
+          const rowId = cellInput.dataset.rowId;
+          const rowKey = `${secId}::${rowId}`;
+          const isSel = ui.selectedRowKeys.has(rowKey);
+
+          tr.dataset.dragRow = '1';
+          tr.dataset.rowKey = rowKey;
+          tr.dataset.secId = secId;
+          tr.dataset.rowId = rowId;
+          tr.dataset.flatIdx = String(flatIdx);
+          tr.dataset.rowSelected = isSel ? '1' : '0';
+          tr.classList.toggle('row-drag-selected', isSel);
+
+          // Tandai area pegangan tarik di sisi kiri baris (nomor baris, checkbox, NO URUT, NO)
+          const tds = Array.from(tr.children);
+          if (tds[0]) tds[0].classList.add('row-drag-handle');
+
+          if (ui.tableSelectMode) {
+            if (tds[1]) {
+              tds[1].classList.add('table-row-check-cell', 'row-drag-handle');
+              const chk = tds[1].querySelector('input[type="checkbox"]');
+              if (chk) {
+                chk.classList.add('table-row-checkbox');
+                chk.removeAttribute('onclick'); // Ditangani penuh oleh drag/tap engine agar anti double-toggle
+                chk.checked = isSel;
+              }
+            }
+            if (tds[2]) tds[2].classList.add('row-drag-handle');
+            if (tds[3]) tds[3].classList.add('row-drag-handle');
+          } else {
+            if (tds[1]) tds[1].classList.add('row-drag-handle');
+            if (tds[2]) tds[2].classList.add('row-drag-handle');
+          }
+
+          flatIdx++;
+        });
+      }
+
+      // Sinkronisasi highlight baris, checkbox & penghitung secara langsung (TANPA render ulang seluruh tabel)
+      window.syncTableRowSelectionUI = function () {
+        const tbody = document.getElementById('sheet-tbody');
+        if (!tbody) return;
+
+        const rows = Array.from(tbody.querySelectorAll('tr[data-drag-row="1"]'));
+        const secTotals = new Map();
+        const secSelected = new Map();
+
+        rows.forEach(tr => {
+          const key = tr.dataset.rowKey;
+          const secId = tr.dataset.secId;
+          const isSel = ui.selectedRowKeys.has(key);
+          const want = isSel ? '1' : '0';
+
+          secTotals.set(secId, (secTotals.get(secId) || 0) + 1);
+          if (isSel) secSelected.set(secId, (secSelected.get(secId) || 0) + 1);
+
+          if (tr.dataset.rowSelected !== want) {
+            tr.dataset.rowSelected = want;
+            tr.classList.toggle('row-drag-selected', isSel);
+            const chk = tr.querySelector('.table-row-checkbox');
+            if (chk) chk.checked = isSel;
+          }
+        });
+
+        // Sinkronkan checkbox header per Sub
+        tbody.querySelectorAll('input[data-sec-check-id]').forEach(secChk => {
+          const sid = secChk.dataset.secCheckId;
+          const tot = secTotals.get(sid) || 0;
+          const sel = secSelected.get(sid) || 0;
+          secChk.checked = tot > 0 && sel === tot;
+          secChk.indeterminate = sel > 0 && sel < tot;
+        });
+
+        // Update bar multi-select
+        const count = ui.selectedRowKeys.size;
+        const cntEl = document.getElementById('table-selected-count');
+        const dBtn = document.getElementById('btn-delete-selected-rows');
+        const cBtn = document.getElementById('btn-copy-selected-rows');
+        if (cntEl) cntEl.textContent = count;
+        if (dBtn) dBtn.disabled = count === 0;
+        if (cBtn) cBtn.disabled = count === 0;
+      };
+
+      // Override toggleSectionRowsSelection & selectAllTableRows agar instan tanpa full re-render
+      window.toggleSectionRowsSelection = function (secId, checked) {
+        const sh = getActiveSheet();
+        const sec = sh?.sections.find(s => s.id === secId);
+        if (!sec) return;
+        sec.rows.forEach(r => {
+          const key = `${sec.id}::${r.id}`;
+          if (checked) ui.selectedRowKeys.add(key);
+          else ui.selectedRowKeys.delete(key);
+        });
+        syncTableRowSelectionUI();
+      };
+
+      window.selectAllTableRows = function () {
+        const sh = getActiveSheet();
+        if (!sh) return;
+        const needRender = !ui.tableSelectMode;
+        ui.tableSelectMode = true;
+        sh.sections.forEach(sec => sec.rows.forEach(r => ui.selectedRowKeys.add(`${sec.id}::${r.id}`)));
+        if (needRender) renderEditorAll();
+        else syncTableRowSelectionUI();
+      };
+
+      // Binary search cepat untuk menemukan indeks baris tabel tepat di koordinat Y kursor/jari
+      function getTableRowIndexAtY(clientY) {
+        const rows = rowDrag.rowEls;
+        if (!rows || rows.length === 0) return -1;
+
+        const container = document.getElementById('sheet-scroll-container');
+        const thead = document.getElementById('sheet-thead');
+        const cRect = container ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+        const headerBottom = thead ? thead.getBoundingClientRect().bottom : cRect.top;
+        const minY = Math.max(cRect.top, headerBottom) + 2;
+        const maxY = cRect.bottom - 2;
+        const clampedY = Math.max(minY, Math.min(maxY, clientY));
+
+        let lo = 0, hi = rows.length - 1, ans = -1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const r = rows[mid].getBoundingClientRect();
+          if (clampedY < r.top) hi = mid - 1;
+          else if (clampedY > r.bottom) lo = mid + 1;
+          else { ans = mid; break; }
+        }
+        if (ans !== -1) return ans;
+        if (lo >= rows.length) return rows.length - 1;
+        return Math.max(0, Math.min(rows.length - 1, lo));
+      }
+
+      function applyRowDragRange(targetIdx) {
+        if (targetIdx < 0 || !rowDrag.baseSelected || rowDrag.rowKeys.length === 0) return;
+        const clamped = Math.max(0, Math.min(rowDrag.rowKeys.length - 1, targetIdx));
+        if (clamped === rowDrag.lastIdx && rowDrag.didDragOrHold) return;
+        rowDrag.lastIdx = clamped;
+
+        const minIdx = Math.min(rowDrag.startIdx, clamped);
+        const maxIdx = Math.max(rowDrag.startIdx, clamped);
+
+        const nextSet = new Set(rowDrag.baseSelected);
+        for (let i = minIdx; i <= maxIdx; i++) {
+          const key = rowDrag.rowKeys[i];
+          if (!key) continue;
+          if (rowDrag.mode === 'add') nextSet.add(key);
+          else nextSet.delete(key);
+        }
+
+        ui.selectedRowKeys = nextSet;
+        syncTableRowSelectionUI();
+      }
+
+      function startRowAutoScrollLoop() {
+        cancelAnimationFrame(rowDrag.rafId);
+        const step = () => {
+          if (!rowDrag.active) return;
+          const container = document.getElementById('sheet-scroll-container');
+          const thead = document.getElementById('sheet-thead');
+          if (container) {
+            const cRect = container.getBoundingClientRect();
+            const topEdge = Math.max(cRect.top, thead ? thead.getBoundingClientRect().bottom : cRect.top);
+            const bottomEdge = cRect.bottom;
+            const visibleH = Math.max(120, bottomEdge - topEdge);
+            const edgeZone = Math.min(78, Math.max(46, visibleH * 0.18));
+
+            let delta = 0;
+            if (rowDrag.currentY > bottomEdge - edgeZone) {
+              const dist = rowDrag.currentY - (bottomEdge - edgeZone);
+              const ratio = Math.min(2.4, Math.max(0.2, dist / edgeZone));
+              delta = Math.round(ratio * 14);
+            } else if (rowDrag.currentY < topEdge + edgeZone) {
+              const dist = (topEdge + edgeZone) - rowDrag.currentY;
+              const ratio = Math.min(2.4, Math.max(0.2, dist / edgeZone));
+              delta = -Math.round(ratio * 14);
+            }
+
+            if (delta !== 0) {
+              const prevTop = container.scrollTop;
+              container.scrollTop += delta;
+              if (container.scrollTop !== prevTop) {
+                const idx = getTableRowIndexAtY(rowDrag.currentY);
+                if (idx !== -1) applyRowDragRange(idx);
+              }
+            }
+          }
+          rowDrag.rafId = requestAnimationFrame(step);
+        };
+        rowDrag.rafId = requestAnimationFrame(step);
+      }
+
+      function beginRowDragSelect(enteredFromHold = false) {
+        if (rowDrag.active) return;
+        clearTimeout(rowDrag.holdTimer);
+        rowDrag.holdTimer = null;
+
+        const wasSelectMode = Boolean(ui.tableSelectMode);
+        rowDrag.mode = (wasSelectMode && ui.selectedRowKeys.has(rowDrag.startKey)) ? 'remove' : 'add';
+        rowDrag.baseSelected = new Set(ui.selectedRowKeys);
+
+        // Jika belum dalam mode Pilih Baris, aktifkan sekali lalu ambil referensi DOM baris terbaru
+        if (!wasSelectMode) {
+          ui.tableSelectMode = true;
+          hideAutocomplete();
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          renderEditorAll();
+        }
+
+        const tbody = document.getElementById('sheet-tbody');
+        rowDrag.rowEls = tbody ? Array.from(tbody.querySelectorAll('tr[data-drag-row="1"]')) : [];
+        rowDrag.rowKeys = rowDrag.rowEls.map(el => el.dataset.rowKey);
+
+        const freshIdx = rowDrag.rowKeys.indexOf(rowDrag.startKey);
+        if (freshIdx !== -1) rowDrag.startIdx = freshIdx;
+
+        rowDrag.active = true;
+        rowDrag.lastIdx = -1;
+        rowDrag.didDragOrHold = false;
+
+        const container = document.getElementById('sheet-scroll-container');
+        if (container) container.classList.add('row-drag-selecting');
+        document.body.classList.add('select-none');
+
+        const startEl = rowDrag.rowEls[rowDrag.startIdx];
+        if (startEl && enteredFromHold) {
+          startEl.classList.add('row-holding');
+          setTimeout(() => startEl.classList.remove('row-holding'), 300);
+        }
+
+        if (rowDrag.pointerType === 'touch' && navigator.vibrate) {
+          try { navigator.vibrate(15); } catch (err) {}
+        }
+
+        const liveIdx = getTableRowIndexAtY(rowDrag.currentY);
+        applyRowDragRange(liveIdx !== -1 ? liveIdx : rowDrag.startIdx);
+        rowDrag.didDragOrHold = true;
+        startRowAutoScrollLoop();
+      }
+
+      function endRowDragSelect() {
+        clearTimeout(rowDrag.holdTimer);
+        rowDrag.holdTimer = null;
+        cancelAnimationFrame(rowDrag.rafId);
+        rowDrag.rafId = null;
+
+        const wasActive = rowDrag.active || rowDrag.didDragOrHold;
+        rowDrag.pending = false;
+        rowDrag.active = false;
+        rowDrag.didDragOrHold = false;
+        rowDrag.baseSelected = null;
+
+        const container = document.getElementById('sheet-scroll-container');
+        if (container) container.classList.remove('row-drag-selecting');
+        document.body.classList.remove('select-none');
+
+        if (wasActive) {
+          rowDrag.suppressClickUntil = Date.now() + 340;
+          if (rowDrag.lastIdx >= 0) ui.lastSelectedRowIdx = rowDrag.lastIdx;
+        }
+      }
+
+      function onTablePointerDown(e) {
+        if (ui.currentView !== 'editor') return;
+        const tr = e.target.closest('tr[data-drag-row="1"]');
+        if (!tr) return;
+        if (e.target.closest('button')) return;
+
+        const isTouch = e.type === 'touchstart';
+        if (!isTouch && e.button !== 0) return;
+        if (isTouch && e.touches.length > 1) { endRowDragSelect(); return; }
+
+        const isHandle = Boolean(e.target.closest('.row-drag-handle'));
+        const isInputCell = Boolean(e.target.closest('input.sheet-cell-input'));
+
+        // Di mode normal, biarkan tap pada sel teks untuk mengetik; aktifkan hold/tarik di sisi kiri (nomor baris / NO URUT / NO)
+        if (!ui.tableSelectMode && !isHandle) return;
+
+        const idx = parseInt(tr.dataset.flatIdx, 10);
+        const rowKey = tr.dataset.rowKey;
+        if (isNaN(idx) || !rowKey) return;
+
+        // Shift+Click di desktop untuk memilih rentang instan
+        if (!isTouch && e.shiftKey && ui.tableSelectMode && ui.lastSelectedRowIdx >= 0 && isHandle) {
+          e.preventDefault();
+          const tbody = document.getElementById('sheet-tbody');
+          const keys = Array.from(tbody.querySelectorAll('tr[data-drag-row="1"]')).map(el => el.dataset.rowKey);
+          const lo = Math.min(ui.lastSelectedRowIdx, idx);
+          const hi = Math.max(ui.lastSelectedRowIdx, idx);
+          const turnOn = !ui.selectedRowKeys.has(rowKey);
+          for (let i = lo; i <= hi; i++) {
+            if (turnOn) ui.selectedRowKeys.add(keys[i]);
+            else ui.selectedRowKeys.delete(keys[i]);
+          }
+          ui.lastSelectedRowIdx = idx;
+          rowDrag.suppressClickUntil = Date.now() + 300;
+          syncTableRowSelectionUI();
+          return;
+        }
+
+        const pt = isTouch ? e.touches[0] : e;
+        clearTimeout(rowDrag.holdTimer);
+        rowDrag.pending = true;
+        rowDrag.active = false;
+        rowDrag.pointerType = isTouch ? 'touch' : 'mouse';
+        rowDrag.startIdx = idx;
+        rowDrag.lastIdx = idx;
+        rowDrag.startKey = rowKey;
+        rowDrag.startX = pt.clientX;
+        rowDrag.startY = pt.clientY;
+        rowDrag.currentY = pt.clientY;
+        rowDrag.didDragOrHold = false;
+
+        // Saat mode Pilih Baris SUDAH aktif, sentuh/klik area kiri baris langsung aktifkan tarik tanpa jeda hold!
+        if (ui.tableSelectMode && isHandle) {
+          if (e.cancelable) e.preventDefault();
+          beginRowDragSelect(false);
+          return;
+        }
+
+        // Hold 260ms pada pegangan kiri (mode normal) atau sel baris (mode Pilih Baris) untuk mulai drag-select
+        if (isHandle || (ui.tableSelectMode && isInputCell)) {
+          rowDrag.holdTimer = setTimeout(() => {
+            if (rowDrag.pending && !rowDrag.active) {
+              beginRowDragSelect(true);
+            }
+          }, isTouch ? 260 : 240);
+        }
+      }
+
+      function onTableGlobalMove(e) {
+        if (!rowDrag.pending && !rowDrag.active) return;
+        const isTouch = e.type === 'touchmove';
+        if (isTouch && rowDrag.pointerType !== 'touch') return;
+        if (!isTouch && rowDrag.pointerType !== 'mouse') return;
+
+        const pt = isTouch ? e.touches[0] : e;
+        if (!pt) return;
+        rowDrag.currentY = pt.clientY;
+
+        if (!rowDrag.active) {
+          const dx = Math.abs(pt.clientX - rowDrag.startX);
+          const dy = Math.abs(pt.clientY - rowDrag.startY);
+
+          if (!isTouch) {
+            // Desktop mouse: geser >= 6px langsung mulai tarik mulus tanpa menunggu hold selesai
+            if (dy >= 6 || dx >= 6) {
+              beginRowDragSelect(true);
+            } else {
+              return;
+            }
+          } else {
+            // Mobile touch: bila jari bergerak sebelum hold selesai -> batalkan agar scroll tabel normal tetap lancar
+            if (dy > 10 || dx > 12) {
+              clearTimeout(rowDrag.holdTimer);
+              rowDrag.holdTimer = null;
+              rowDrag.pending = false;
+            }
+            return;
+          }
+        }
+
+        if (rowDrag.active) {
+          if (e.cancelable) e.preventDefault();
+          const idx = getTableRowIndexAtY(pt.clientY);
+          if (idx !== -1) applyRowDragRange(idx);
+        }
+      }
+
+      // Pasang listener sekali pada #sheet-tbody & window
+      const tbodyEl = document.getElementById('sheet-tbody');
+      if (tbodyEl) {
+        tbodyEl.addEventListener('mousedown', onTablePointerDown);
+        tbodyEl.addEventListener('touchstart', onTablePointerDown, { passive: false });
+        tbodyEl.addEventListener('click', (e) => {
+          if (Date.now() < rowDrag.suppressClickUntil && e.target.closest('.table-row-check-cell')) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }, true);
+      }
+
+      window.addEventListener('mousemove', onTableGlobalMove);
+      window.addEventListener('mouseup', endRowDragSelect);
+      window.addEventListener('touchmove', onTableGlobalMove, { passive: false });
+      window.addEventListener('touchend', endRowDragSelect);
+      window.addEventListener('touchcancel', endRowDragSelect);
+      window.addEventListener('blur', endRowDragSelect);
+
+      // Bungkus renderEditorAll agar setiap kali tabel dirender, atribut drag & handle langsung terpasang
+      const _prevRenderEditorAll = window.renderEditorAll;
+      window.renderEditorAll = function () {
+        _prevRenderEditorAll();
+        decorateTableRowsForDrag();
+      };
+
+      // Jika editor sudah terbuka saat script dimuat, langsung dekorasi
+      if (ui.currentView === 'editor') decorateTableRowsForDrag();
+    })();
   </script>
 </body>
 </html>
