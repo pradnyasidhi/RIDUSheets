@@ -292,7 +292,7 @@
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none sm:select-auto">
 
   <!-- ========================================================================
-       VIEW 1: HALAMAN BERANDA (ALA GOOGLE SHEETS HOME - BERSIH UNTUK PENGGUNA)
+       VIEW 1: HALAMAN BERANDA 
        ======================================================================== -->
   <div id="home-view" class="flex-1 min-h-0 flex flex-col bg-white overflow-hidden">
     <!-- Top Header Beranda (Bersih tanpa tombol Cloud & Database Master tambahan) -->
@@ -451,7 +451,7 @@
   </div>
 
   <!-- ========================================================================
-       VIEW 1B: DATABASE PERS UNHAN RI (HALAMAN PENUH EDITABLE & PERMANEN)
+       VIEW 1B: DATABASE PERS UNHAN RI 
        ======================================================================== -->
   <div id="database-view" class="hidden flex-1 min-h-0 flex-col bg-sheets-surface overflow-hidden">
     <header class="px-3 sm:px-4 py-2.5 bg-white border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -606,7 +606,7 @@
   </div>
 
   <!-- ========================================================================
-       VIEW 2: EDITOR WORKBOOK (KANAN FULL SELAYAR, EXPORT DI KIRI, RESPONSIF HP)
+       VIEW 2: EDITOR WORKBOOK 
        ======================================================================== -->
   <div id="editor-view" class="hidden flex-1 min-h-0 flex-col md:flex-row overflow-hidden bg-sheets-surface">
 
@@ -1033,7 +1033,7 @@
     };
 
     /* =========================================================================
-       1. STATE AWAL KOSONG (SIAP PRODUKSI / HOSTING GITHUB TANPA DATA DUMMY)
+       1. STATE AWAL KOSONG
        ========================================================================= */
     function createDefaultColumns() {
       return [
@@ -1113,7 +1113,7 @@
     }
 
     /* =========================================================================
-       1B. SISTEM UNDO & REDO (SNAPSHOT RIWAYAT + PINTASAN CTRL+Z / CTRL+Y)
+       1B. SISTEM UNDO & REDO 
        ========================================================================= */
     function initUndoHistory() {
       clearTimeout(undoHistory.debounceTimer);
@@ -1737,7 +1737,7 @@
     }
 
     /* =========================================================================
-       4B. HALAMAN DATABASE PERS MASTER (POIN 1 - EDITABLE & PERMANEN)
+       4B. HALAMAN DATABASE PERS MASTER
        ========================================================================= */
     function populateDatabaseMasterFilters() {
       const prodis = [...new Set(appData.database.map(p => String(p.prodi || '').trim()).filter(Boolean))].sort();
@@ -1915,7 +1915,7 @@
     }
 
     /* =========================================================================
-       4C. HALAMAN PEMERATAAN TUGAS & RIWAYAT PENUGASAN (POIN 2)
+       4C. HALAMAN PEMERATAAN TUGAS & RIWAYAT PENUGASAN
        ========================================================================= */
     function populateFairnessFilters() {
       const prodis = [...new Set(appData.database.map(p => String(p.prodi || '').trim()).filter(Boolean))].sort();
@@ -2058,7 +2058,7 @@
     }
 
     /* =========================================================================
-       4D. HALAMAN STATISTIK BULANAN BERDASARKAN LABEL DEFAULT (POIN 3)
+       4D. HALAMAN STATISTIK BULANAN BERDASARKAN LABEL DEFAULT
        ========================================================================= */
     function renderStatsView() {
       const selectedMonth = document.getElementById('stats-month-input').value; // 'YYYY-MM' atau ''
@@ -2191,7 +2191,7 @@
     }
 
     /* =========================================================================
-       5. RENDER EDITOR KIRI (Sub, NO URUT LANJUT, NO ULANG & TANDA GANDA)
+       5. RENDER EDITOR KIRI
        ========================================================================= */
     function autoSizeWorkbookTitleInput() {
       const input = document.getElementById('workbook-name-input');
@@ -2421,7 +2421,7 @@
     }
 
     /* =========================================================================
-       6. INTERAKSI SEL, FORMULA BAR & SISTEM INPUT 1 (AUTOCOMPLETE KLIK LANGSUNG + SEMUA HASIL)
+       6. INTERAKSI SEL, FORMULA BAR & SISTEM INPUT
        ========================================================================= */
     function handleCellFocus(inputEl, secId, rowId, colId, vRow, cIdx) {
       clearTimeout(blurTimer);
@@ -3708,7 +3708,7 @@
     }
 
     /* =========================================================================
-       9. EXPORT EXCEL BERGARIS HITAM (XLSX-JS-STYLE) & DOCS (.DOC) ALA FOTO 3
+       9. EXPORT EXCEL (XLSX-JS-STYLE) & DOCS (.DOC)
        ========================================================================= */
     function toggleExportMenu(force) {
       const dd = document.getElementById('export-dropdown');
@@ -4017,7 +4017,7 @@
     }
 
     /* =========================================================================
-       9B. IMPORT EXCEL / CSV LANGSUNG KE TABEL AKTIF (OTOMATIS PILAH KOLOM BY LABEL)
+       9B. IMPORT EXCEL / CSV LANGSUNG KE TABEL AKTIF
        ========================================================================= */
     let sheetImportState = null;
 
@@ -4942,7 +4942,7 @@
     }
 
     /* =========================================================================
-       10B. RIDU INTELLIGENCE — MESIN PERINTAH LOKAL TAHAN TYPO & AUTO-STRIP PK/SK IF
+       10B. RIDU INTELLIGENCE
        ========================================================================= */
     function openAiInputModal() {
       const sec = getActiveSection();
@@ -8342,7 +8342,7 @@
     });
 
     /* =========================================================================
-       13. INISIALISASI APLIKASI (MULAI DARI BERANDA ALA FOTO 1)
+       13. INISIALISASI APLIKASI
        ========================================================================= */
     // Cegah zoom mendadak dari gesture di iOS Safari agar halaman tetap stabil saat input
     document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
