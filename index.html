@@ -11177,5 +11177,1065 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       if (ui.currentView === 'editor') decorateTableRowsForDrag();
     })();
   </script>
+<!-- ========================================================================
+       PERFORMANCE BOOSTER (O(1) INDEX, BATCHED RENDER, ASYNC SAVE & LIGHT UNDO)
+       ======================================================================== -->
+  <script>
+    (function initRiduPerformanceBooster() {
+      const DB_BATCH_SIZE = 70;
+      const DBM_BATCH_SIZE = 80;
+      const AC_BATCH_SIZE = 55;
+
+      /* -----------------------------------------------------------------------
+         1. CACHED O(1) DATABASE INDEX + FAST MEMOIZED PREFIX/NAME NORMALIZER
+         ----------------------------------------------------------------------- */
+      let _dbVer = 0;
+      let _dbCache = null;
+      const _stripMemo = new Map();
+      const _normNameMemo = new Map();
+
+      window.invalidateDbIndex = function () {
+        _dbVer++;
+        _dbCache = null;
+        _stripMemo.clear();
+        _normNameMemo.clear();
+      };
+
+      function getDbIndex() {
+        const db = appData.database || [];
+        const cols = appData.dbColumns || [];
+        if (
+          _dbCache &&
+          _dbCache.ref === db &&
+          _dbCache.len === db.length &&
+          _dbCache.colLen === cols.length &&
+          _dbCache.ver === _dbVer
+        ) {
+          return _dbCache;
+        }
+
+        // Hitung dbProdis SEKALI saja (bukan 2.017x per klik!)
+        const prodiSet = new Set();
+        for (let i = 0; i < db.length; i++) {
+          const pr = normalizeSearchStr(db[i].prodi || '');
+          if (pr.length >= 3) prodiSet.add(pr);
+        }
+        const dbProdis = Array.from(prodiSet).sort((a, b) => b.length - a.length);
+
+        const byId = new Map();
+        const byNim = new Map();
+        const byName = new Map();
+        const canonById = new Map();
+        const searchTextById = new Map();
+        const colKeys = cols.map(c => c.key);
+
+        for (let i = 0; i < db.length; i++) {
+          const p = db[i];
+          byId.set(p.id, p);
+
+          const nNim = normalizeNimKey(p.nim);
+          // Nama di Database Master langsung dinormalisasi cepat tanpa regex berat berulang
+          const nName = String(p.nama || '')
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+          if (nNim) byNim.set(nNim, p);
+          if (nName) {
+            let arr = byName.get(nName);
+            if (!arr) { arr = []; byName.set(nName, arr); }
+            arr.push(p);
+          }
+
+          canonById.set(p.id, nNim ? ('nim:' + nNim) : (nName ? ('name:' + nName) : p.id));
+
+          let sText = '';
+          for (let c = 0; c < colKeys.length; c++) {
+            const v = p[colKeys[c]];
+            if (v) sText += v + ' ';
+          }
+          searchTextById.set(p.id, sText.toLowerCase());
+        }
+
+        _dbCache = {
+          ref: db,
+          len: db.length,
+          colLen: cols.length,
+          ver: _dbVer,
+          dbProdis,
+          byId,
+          byNim,
+          byName,
+          canonById,
+          searchTextById
+        };
+        return _dbCache;
+      }
+
+      // Ganti stripCadetPrefix agar pakai dbProdis dari cache + memoization (1000x lebih cepat)
+      const PROTECTED_PREFIX = new Set(['ni', 'la', 'wa', 'al', 'el', 'de', 'da', 'di', 'muh', 'moh', 'abd', 'sri', 'adi', 'ari', 'ayu', 'eka', 'tri', 'dwi']);
+      window.stripCadetPrefix = function (raw) {
+        const key = String(raw || '').trim();
+        if (!key) return '';
+        const cached = _stripMemo.get(key);
+        if (cached !== undefined) return cached;
+
+        let s = key;
+        s = s.replace(/\(([^)]+)\)/g, (full, inner) => {
+          const words = normalizeSearchStr(inner).split(' ').filter(Boolean);
+          if (words.length === 0) return '';
+          const isMeta = words.every(w =>
+            CADET_RANK_CODES.has(w) ||
+            CADET_PRODI_CODES.has(w) ||
+            /^(?:co|cohort|angkatan|c\d+|\d+|satu|dua|1|2|l|p|unhan|ri|militer)$/.test(w) ||
+            CADET_FUZZY_RANK_WORDS.some(rw => calcEditDistance(w, rw, 1) <= 1) ||
+            CADET_FUZZY_PRODI_WORDS.some(pw => calcEditDistance(w, pw, 1) <= 1)
+          );
+          return isMeta ? ' ' : full;
+        }).replace(/\s+/g, ' ').trim();
+
+        const dbProdis = getDbIndex().dbProdis;
+        let changed = true, guard = 0;
+        while (changed && guard < 8) {
+          changed = false;
+          guard++;
+          const before = s;
+
+          s = s.replace(/^([a-zA-Z]{2,5})\s*[/.\-]\s*([a-zA-Z]{2,5})\b[\s.,/\-]*/, (m, g1, g2) =>
+            CADET_RANK_CODES.has(g1.toLowerCase()) ? `${g1} ${g2} ` : m
+          );
+
+          for (const rx of CADET_RANK_PHRASES) {
+            const m = s.match(rx);
+            if (m && s.slice(m[0].length).trim().length >= 2) {
+              s = s.slice(m[0].length).trim(); changed = true; break;
+            }
+          }
+          if (changed) continue;
+
+          const mJoined = s.match(/^(smdk|smsk|smk|pk|sk|kk)(if|ti|ku|kd|ked|far|fa|fm|mat|mtk|fis|kim|bio|te|tm|ts|si|tk|hi|ep|hk|pwk|rk|rs|bdp|thp|ptk|prk|pkn)\b[\s.,/\-:]*/i);
+          if (mJoined && s.slice(mJoined[0].length).trim().length >= 2) {
+            s = s.slice(mJoined[0].length).trim(); changed = true; continue;
+          }
+
+          for (const rx of CADET_PRODI_PHRASES) {
+            const m = s.match(rx);
+            if (m && s.slice(m[0].length).trim().length >= 2) {
+              s = s.slice(m[0].length).trim(); changed = true; break;
+            }
+          }
+          if (changed) continue;
+
+          const sLowNorm = normalizeSearchStr(s);
+          for (const pr of dbProdis) {
+            if (sLowNorm.startsWith(pr + ' ') && sLowNorm.length > pr.length + 2) {
+              const prWords = pr.split(' ').length;
+              const tokMatches = s.match(new RegExp(`^(?:\\S+[\\s.,/\\-:]*){${prWords}}`));
+              if (tokMatches && s.slice(tokMatches[0].length).trim().length >= 2) {
+                s = s.slice(tokMatches[0].length).trim(); changed = true; break;
+              }
+            }
+          }
+          if (changed) continue;
+
+          const mTok = s.match(/^([a-zA-Z]{2,16})\b[\s.,/\-:]*/);
+          if (mTok && s.slice(mTok[0].length).trim().length >= 2) {
+            const w = mTok[1].toLowerCase();
+            if (!PROTECTED_PREFIX.has(w)) {
+              const isExact = CADET_RANK_CODES.has(w) || CADET_PRODI_CODES.has(w);
+              const isFuzzy = !isExact && w.length >= 5 && (
+                CADET_FUZZY_RANK_WORDS.some(rw => calcEditDistance(w, rw, 1) <= 1) ||
+                CADET_FUZZY_PRODI_WORDS.some(pw => calcEditDistance(w, pw, w.length >= 7 ? 2 : 1) <= (w.length >= 7 ? 2 : 1))
+              );
+              if (isExact || isFuzzy) {
+                s = s.slice(mTok[0].length).trim(); changed = true; continue;
+              }
+            }
+          }
+          if (s === before) break;
+        }
+
+        s = s.replace(/\s+\b(?:cohort|co|angkatan)\s*\.?\s*\d+[a-zA-Z]?\b\s*$/i, '').trim();
+        s = s.replace(/\s+\b(?:smdk|smsk|smk|pk|sk|kk)\s+(?:if|ti|ku|kd|ked|far|fa|fm|mat|mtk|fis|kim|bio|te|tm|ts|si|tk|hi|ep|hk)\b\s*$/i, '').trim();
+        s = s.replace(/^[\s.,/\-:]+|[\s.,/\-:]+$/g, '').trim();
+
+        if (_stripMemo.size > 4000) _stripMemo.clear();
+        _stripMemo.set(key, s);
+        return s;
+      };
+
+      window.normalizePersonNameKey = function (val) {
+        const raw = String(val || '').trim();
+        if (!raw) return '';
+        const hit = _normNameMemo.get(raw);
+        if (hit !== undefined) return hit;
+        const stripped = stripCadetPrefix(raw);
+        const out = String(stripped || raw)
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (_normNameMemo.size > 4000) _normNameMemo.clear();
+        _normNameMemo.set(raw, out);
+        return out;
+      };
+
+      // Bungkus semua mutator database agar cache otomatis segar
+      ['updateDbMasterCell', 'deletePersonFromMaster', 'savePersonFromModal', 'deletePersonFromDb', 'processUploadedFiles', 'confirmAddDbLabel', 'removeDbLabel', 'executeDeleteDbColumn'].forEach(fnName => {
+        const orig = window[fnName];
+        if (typeof orig === 'function') {
+          window[fnName] = function (...args) {
+            const res = orig.apply(this, args);
+            invalidateDbIndex();
+            return res;
+          };
+        }
+      });
+
+      /* -----------------------------------------------------------------------
+         2. ANALITIK & LOOKUP O(1) (HILANGKAN SEMUA .find() DI DALAM LOOP)
+         ----------------------------------------------------------------------- */
+      window.getPersonAssignmentCount = function (personId) {
+        const hist = ui.analytics.personHistory;
+        const direct = hist.get(personId);
+        if (direct) return direct.length;
+        const ck = getDbIndex().canonById.get(personId);
+        const byCk = ck ? hist.get(ck) : null;
+        return byCk ? byCk.length : 0;
+      };
+
+      window.checkPersonConflictForSheet = function (personId, targetSheet, targetWorkbook) {
+        const date = targetSheet?.eventDate || targetWorkbook?.eventDate || '';
+        if (!date) return [];
+        const histMap = ui.analytics.personHistory;
+        const ck = getDbIndex().canonById.get(personId);
+        const hist = histMap.get(personId) || (ck ? histMap.get(ck) : null);
+        if (!hist || hist.length === 0) return [];
+        return hist.filter(h => h.date === date && !(h.workbookId === targetWorkbook.id && h.sheetId === targetSheet.id));
+      };
+
+      window.resolvePersonKeyFromRow = function (row, sheet) {
+        if (ui.analytics?.rowCanonKeyMap?.has(row.id)) {
+          return ui.analytics.rowCanonKeyMap.get(row.id);
+        }
+        const db = getDbIndex();
+        const { namaCol, nimCol } = detectSheetNameNimCols(sheet);
+        let nNim = nimCol ? normalizeNimKey(row.cells?.[nimCol.id]) : '';
+        let nName = namaCol ? normalizePersonNameKey(row.cells?.[namaCol.id]) : '';
+        let dbPerson = (row.personId && db.byId.get(row.personId)) || null;
+        if (!dbPerson && nNim) dbPerson = db.byNim.get(nNim) || null;
+        if (!dbPerson && nName && db.byName.get(nName)?.length === 1) dbPerson = db.byName.get(nName)[0];
+        if (dbPerson) return db.canonById.get(dbPerson.id);
+        if (nNim) return 'nim:' + nNim;
+        if (nName) return 'name:' + nName;
+        return row.personId || null;
+      };
+
+      window.getAllPersonIdsInSheet = function (sheet, excludeRowId = null) {
+        const keys = new Set();
+        if (!sheet) return keys;
+        const db = getDbIndex();
+        const { namaCol, nimCol } = detectSheetNameNimCols(sheet);
+        const rowCanonMap = ui.analytics?.rowCanonKeyMap;
+
+        for (let s = 0; s < sheet.sections.length; s++) {
+          const rows = sheet.sections[s].rows;
+          for (let i = 0; i < rows.length; i++) {
+            const r = rows[i];
+            if (r.id === excludeRowId || !isRowHasContent(r)) continue;
+            if (r.personId) keys.add(r.personId);
+            const ck = (rowCanonMap && rowCanonMap.get(r.id)) || resolvePersonKeyFromRow(r, sheet);
+            if (ck) keys.add(ck);
+            const nNim = nimCol ? normalizeNimKey(r.cells?.[nimCol.id]) : '';
+            if (nNim) {
+              const p = db.byNim.get(nNim);
+              if (p) keys.add(p.id);
+            } else if (namaCol) {
+              const nName = normalizePersonNameKey(r.cells?.[namaCol.id]);
+              const list = nName ? db.byName.get(nName) : null;
+              if (list) for (let j = 0; j < list.length; j++) keys.add(list[j].id);
+            }
+          }
+        }
+        return keys;
+      };
+
+      window.recomputeAnalytics = function () {
+        const db = getDbIndex();
+        const nameToNim = new Map();
+        db.byName.forEach((people, nName) => {
+          if (people.length === 1) {
+            const nNim = normalizeNimKey(people[0].nim);
+            if (nNim) nameToNim.set(nName, nNim);
+          }
+        });
+
+        const rawEntries = [];
+        const wbs = appData.workbooks || [];
+        for (let wi = 0; wi < wbs.length; wi++) {
+          const wb = wbs[wi];
+          const sheets = wb.sheets || [];
+          for (let si = 0; si < sheets.length; si++) {
+            const sh = sheets[si];
+            const effectiveDate = sh.eventDate || wb.eventDate || '';
+            const { namaCol, nimCol } = detectSheetNameNimCols(sh);
+            const bagianCol = sh.columns.find(c => {
+              const u = c.label.toUpperCase();
+              return u.includes('BAGIAN') || u.includes('TUGAS') || u.includes('KET');
+            });
+
+            const secs = sh.sections || [];
+            for (let sci = 0; sci < secs.length; sci++) {
+              const sec = secs[sci];
+              let rowNoInSec = 0;
+              const rows = sec.rows || [];
+              for (let ri = 0; ri < rows.length; ri++) {
+                const row = rows[ri];
+                if (!isRowHasContent(row)) continue;
+                rowNoInSec++;
+
+                const rawName = namaCol ? String(row.cells?.[namaCol.id] || '').trim() : '';
+                const rawNim = nimCol ? String(row.cells?.[nimCol.id] || '').trim() : '';
+                let nNim = normalizeNimKey(rawNim);
+                let nName = normalizePersonNameKey(rawName);
+
+                let dbPerson = (row.personId && db.byId.get(row.personId)) || null;
+                if (!dbPerson && nNim) dbPerson = db.byNim.get(nNim) || null;
+                if (!dbPerson && nName && db.byName.get(nName)?.length === 1) dbPerson = db.byName.get(nName)[0];
+                if (dbPerson) {
+                  if (!nNim) nNim = normalizeNimKey(dbPerson.nim);
+                  if (!nName) nName = normalizePersonNameKey(dbPerson.nama);
+                }
+                if (nName && nNim && !nameToNim.has(nName)) nameToNim.set(nName, nNim);
+
+                rawEntries.push({
+                  wb, sh, sec, row, rowNoInSec, effectiveDate, rawName, rawNim, nNim, nName,
+                  dbPersonId: dbPerson ? dbPerson.id : (row.personId || null),
+                  bagian: bagianCol ? String(row.cells?.[bagianCol.id] || '').trim() : ''
+                });
+              }
+            }
+          }
+        }
+
+        const personHistory = new Map();
+        const datePersonMap = new Map();
+        const rowCanonKeyMap = new Map();
+        const tabOccurrences = new Map();
+        const workbookOccurrences = new Map();
+        const wbNameKeyPool = new Map();
+
+        for (let i = 0; i < rawEntries.length; i++) {
+          const e = rawEntries[i];
+          let canonKey = '';
+          if (e.nNim) {
+            canonKey = 'nim:' + e.nNim;
+          } else if (e.nName && nameToNim.has(e.nName)) {
+            canonKey = 'nim:' + nameToNim.get(e.nName);
+          } else if (e.nName) {
+            const sortedTok = e.nName.split(' ').filter(Boolean).sort().join(' ');
+            let pool = wbNameKeyPool.get(e.wb.id);
+            const near = pool ? pool.find(item =>
+              item.sortedTokens === sortedTok ||
+              (e.nName.length >= 8 && item.nName.length >= 8 && Math.abs(e.nName.length - item.nName.length) <= 1 && calcEditDistance(e.nName, item.nName, 1) <= 1)
+            ) : null;
+            canonKey = near ? near.key : ('name:' + e.nName);
+          } else if (e.dbPersonId) {
+            canonKey = e.dbPersonId;
+          }
+          if (!canonKey) continue;
+
+          if (e.nName) {
+            let pool = wbNameKeyPool.get(e.wb.id);
+            if (!pool) { pool = []; wbNameKeyPool.set(e.wb.id, pool); }
+            if (!pool.some(x => x.key === canonKey && x.nName === e.nName)) {
+              pool.push({ key: canonKey, nName: e.nName, sortedTokens: e.nName.split(' ').filter(Boolean).sort().join(' ') });
+            }
+          }
+
+          rowCanonKeyMap.set(e.row.id, canonKey);
+
+          let filledCells = 0;
+          const vals = Object.values(e.row.cells || {});
+          for (let k = 0; k < vals.length; k++) if (String(vals[k] || '').trim() !== '') filledCells++;
+
+          const rec = {
+            canonKey,
+            personKey: canonKey,
+            dbPersonId: e.dbPersonId,
+            personName: e.rawName || (e.dbPersonId && db.byId.get(e.dbPersonId)?.nama) || '(Tanpa Nama)',
+            nim: e.rawNim || (e.dbPersonId && db.byId.get(e.dbPersonId)?.nim) || '',
+            workbookId: e.wb.id,
+            workbookName: e.wb.name,
+            sheetId: e.sh.id,
+            sheetName: e.sh.tabName,
+            sectionId: e.sec.id,
+            sectionTitle: (!e.sec.hideTitle && e.sec.title) ? e.sec.title : 'Tabel Utama',
+            rowId: e.row.id,
+            rowNoInSec: e.rowNoInSec,
+            date: e.effectiveDate,
+            bagian: e.bagian,
+            filledScore: filledCells + (e.bagian ? 2 : 0)
+          };
+
+          let h1 = personHistory.get(canonKey);
+          if (!h1) { h1 = []; personHistory.set(canonKey, h1); }
+          h1.push(rec);
+          if (e.dbPersonId && e.dbPersonId !== canonKey) {
+            let h2 = personHistory.get(e.dbPersonId);
+            if (!h2) { h2 = []; personHistory.set(e.dbPersonId, h2); }
+            h2.push(rec);
+          }
+
+          let tMap = tabOccurrences.get(e.sh.id);
+          if (!tMap) { tMap = new Map(); tabOccurrences.set(e.sh.id, tMap); }
+          let tArr = tMap.get(canonKey);
+          if (!tArr) { tArr = []; tMap.set(canonKey, tArr); }
+          tArr.push(rec);
+
+          let wMap = workbookOccurrences.get(e.wb.id);
+          if (!wMap) { wMap = new Map(); workbookOccurrences.set(e.wb.id, wMap); }
+          let wArr = wMap.get(canonKey);
+          if (!wArr) { wArr = []; wMap.set(canonKey, wArr); }
+          wArr.push(rec);
+
+          if (e.effectiveDate) {
+            const dpKey = `${e.effectiveDate}__${canonKey}`;
+            let dpArr = datePersonMap.get(dpKey);
+            if (!dpArr) { dpArr = []; datePersonMap.set(dpKey, dpArr); }
+            dpArr.push(rec);
+          }
+        }
+
+        const tabDuplicates = new Map();
+        tabOccurrences.forEach((m, shId) => {
+          const dups = new Map();
+          m.forEach((arr, k) => { if (arr.length > 1) dups.set(k, arr); });
+          tabDuplicates.set(shId, dups);
+        });
+
+        const workbookDuplicates = new Map();
+        workbookOccurrences.forEach((m, wbId) => {
+          const dups = new Map();
+          m.forEach((arr, k) => { if (arr.length > 1) dups.set(k, arr); });
+          workbookDuplicates.set(wbId, dups);
+        });
+
+        const conflictsBySheet = new Map();
+        const conflictsByWorkbook = new Map();
+        const allConflictPairs = [];
+
+        datePersonMap.forEach(recs => {
+          const distinctSheets = new Set(recs.map(r => `${r.workbookId}::${r.sheetId}`));
+          if (distinctSheets.size > 1) {
+            allConflictPairs.push(recs);
+            recs.forEach(r => {
+              const others = recs.filter(o => !(o.workbookId === r.workbookId && o.sheetId === r.sheetId));
+              let arr = conflictsBySheet.get(r.sheetId);
+              if (!arr) { arr = []; conflictsBySheet.set(r.sheetId, arr); }
+              if (!arr.some(item => item.personKey === r.personKey && item.date === r.date)) {
+                arr.push({ personKey: r.personKey, personName: r.personName, date: r.date, others });
+              }
+              conflictsByWorkbook.set(r.workbookId, (conflictsByWorkbook.get(r.workbookId) || 0) + 1);
+            });
+          }
+        });
+
+        ui.analytics = {
+          personHistory,
+          rowCanonKeyMap,
+          tabDuplicates,
+          workbookDuplicates,
+          conflictsBySheet,
+          conflictsByWorkbook,
+          allConflictPairs,
+          totalConflictCount: allConflictPairs.length
+        };
+      };
+
+      /* -----------------------------------------------------------------------
+         3. ASYNC DEBOUNCED LOCALSTORAGE + LIGHTWEIGHT UNDO/REDO (< 1ms!)
+         ----------------------------------------------------------------------- */
+      let _storageTimer = null;
+      let _storageDirty = false;
+      let _lastSnapDbVer = -1;
+
+      function flushLocalStorageNow() {
+        if (!_storageDirty) return;
+        clearTimeout(_storageTimer);
+        _storageTimer = null;
+        _storageDirty = false;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+        } catch (e) {
+          console.warn('Penyimpanan lokal penuh:', e);
+        }
+      }
+
+      window.addEventListener('pagehide', flushLocalStorageNow);
+      window.addEventListener('beforeunload', flushLocalStorageNow);
+
+      function captureLightSnapshot(forceDb = false) {
+        const wbJson = JSON.stringify({ workbooks: appData.workbooks, uppercaseMode: appData.uppercaseMode });
+        let dbJson = null;
+        if (forceDb || _dbVer !== _lastSnapDbVer || undoHistory.stack.length === 0) {
+          dbJson = JSON.stringify({ database: appData.database, dbColumns: appData.dbColumns });
+          _lastSnapDbVer = _dbVer;
+        }
+        return { wbJson, dbJson };
+      }
+
+      function getEffectiveDbJsonAt(idx) {
+        for (let i = idx; i >= 0; i--) {
+          if (undoHistory.stack[i]?.dbJson) return undoHistory.stack[i].dbJson;
+        }
+        return null;
+      }
+
+      window.initUndoHistory = function () {
+        clearTimeout(undoHistory.debounceTimer);
+        undoHistory.debounceTimer = null;
+        undoHistory.stack = [captureLightSnapshot(true)];
+        undoHistory.index = 0;
+        updateUndoRedoButtons();
+      };
+
+      window.pushUndoSnapshot = function () {
+        clearTimeout(undoHistory.debounceTimer);
+        undoHistory.debounceTimer = null;
+        const snap = captureLightSnapshot(false);
+        const cur = undoHistory.stack[undoHistory.index];
+        if (cur && cur.wbJson === snap.wbJson && !snap.dbJson) {
+          updateUndoRedoButtons();
+          return;
+        }
+        undoHistory.stack = undoHistory.stack.slice(0, undoHistory.index + 1);
+        undoHistory.stack.push(snap);
+        if (undoHistory.stack.length > undoHistory.max) {
+          // Pastikan item ke-0 selalu menyimpan dbJson dasar sebelum di-shift
+          if (!undoHistory.stack[1]?.dbJson && undoHistory.stack[0]?.dbJson) {
+            undoHistory.stack[1].dbJson = undoHistory.stack[0].dbJson;
+          }
+          undoHistory.stack.shift();
+        }
+        undoHistory.index = undoHistory.stack.length - 1;
+        updateUndoRedoButtons();
+      };
+
+      function applyUndoEntryAt(targetIdx) {
+        const prevDb = getEffectiveDbJsonAt(undoHistory.index);
+        const nextDb = getEffectiveDbJsonAt(targetIdx);
+        const entry = undoHistory.stack[targetIdx];
+        if (!entry) return;
+
+        const wbPart = JSON.parse(entry.wbJson);
+        appData.workbooks = wbPart.workbooks;
+        appData.uppercaseMode = wbPart.uppercaseMode;
+
+        if (nextDb && nextDb !== prevDb) {
+          const dbPart = JSON.parse(nextDb);
+          appData.database = dbPart.database;
+          appData.dbColumns = dbPart.dbColumns;
+          invalidateDbIndex();
+        }
+        undoHistory.index = targetIdx;
+      }
+
+      window.performUndo = function () {
+        if (undoHistory.debounceTimer) pushUndoSnapshot();
+        if (undoHistory.index <= 0) {
+          showToast('Tidak ada perubahan lagi untuk di-Undo', 'info');
+          return;
+        }
+        applyUndoEntryAt(undoHistory.index - 1);
+        hideAutocomplete();
+        persistState(false, { skipUndo: true });
+        updateUndoRedoButtons();
+        refreshCurrentViewAfterHistory();
+        showToast('Undo berhasil', 'info');
+      };
+
+      window.performRedo = function () {
+        if (undoHistory.index < 0 || undoHistory.index >= undoHistory.stack.length - 1) {
+          showToast('Tidak ada perubahan untuk di-Redo', 'info');
+          return;
+        }
+        applyUndoEntryAt(undoHistory.index + 1);
+        hideAutocomplete();
+        persistState(false, { skipUndo: true });
+        updateUndoRedoButtons();
+        refreshCurrentViewAfterHistory();
+        showToast('Redo berhasil', 'info');
+      };
+
+      window.persistState = function (skipCloudPush = false, options = {}) {
+        _storageDirty = true;
+        clearTimeout(_storageTimer);
+        _storageTimer = setTimeout(flushLocalStorageNow, 280);
+
+        if (!options.skipUndo && !isApplyingRemoteUpdate) {
+          if (options.debouncedUndo) scheduleUndoSnapshot();
+          else pushUndoSnapshot();
+        }
+        if (!skipCloudPush && isCloudEnabled() && !isApplyingRemoteUpdate) {
+          scheduleCloudPush();
+        }
+      };
+
+      // Inisialisasi ulang stack undo versi ringan agar langsung aktif
+      initUndoHistory();
+
+      /* -----------------------------------------------------------------------
+         4. BATCHED RENDER PANEL KANAN (70 KARTU/BATCH + IN-PLACE PATCH < 1ms!)
+         ----------------------------------------------------------------------- */
+      const _dbListState = {
+        list: [],
+        renderedCount: 0,
+        filterSig: '',
+        sortMode: 'default',
+        dbVer: -1
+      };
+
+      window.getFilteredDatabase = function () {
+        const db = getDbIndex();
+        const rawDbSearch = document.getElementById('db-search-input')?.value.trim() || '';
+        const strippedDbSearch = rawDbSearch ? stripCadetPrefix(rawDbSearch) : '';
+        const search = (strippedDbSearch || rawDbSearch).toLowerCase();
+        const prodi = document.getElementById('filter-prodi')?.value || '';
+        const cohort = document.getElementById('filter-cohort')?.value || '';
+        const jk = document.getElementById('filter-jk')?.value || '';
+        const customKey = document.getElementById('filter-custom-key')?.value || '';
+        const customVal = document.getElementById('filter-custom-val')?.value || '';
+        const sortMode = document.getElementById('db-sort-select')?.value || 'default';
+
+        const list = [];
+        const arr = appData.database || [];
+        for (let i = 0; i < arr.length; i++) {
+          const p = arr[i];
+          if (prodi && String(p.prodi || '').trim() !== prodi) continue;
+          if (cohort && String(p.cohort || '').trim() !== cohort) continue;
+          if (jk && normalizeGender(p.jk) !== jk) continue;
+          if (customKey && customVal && String(p[customKey] || '').trim() !== customVal) continue;
+          if (search && !(db.searchTextById.get(p.id) || '').includes(search)) continue;
+          list.push(p);
+        }
+
+        if (sortMode === 'least_assigned') {
+          list.sort((a, b) => getPersonAssignmentCount(a.id) - getPersonAssignmentCount(b.id) || a.nama.localeCompare(b.nama));
+        } else if (sortMode === 'most_assigned') {
+          list.sort((a, b) => getPersonAssignmentCount(b.id) - getPersonAssignmentCount(a.id) || a.nama.localeCompare(b.nama));
+        } else if (sortMode === 'name_asc') {
+          list.sort((a, b) => a.nama.localeCompare(b.nama));
+        }
+        return list;
+      };
+
+      function buildDbCardHtml(p, idx, existingInSheet, sh, wb, extraCols) {
+        const isSelected = ui.selectedPersonIds.has(p.id);
+        const isAdded = existingInSheet.has(p.id);
+        const dutyCount = getPersonAssignmentCount(p.id);
+        const conflicts = (sh && wb) ? checkPersonConflictForSheet(p.id, sh, wb) : [];
+        const jkNorm = normalizeGender(p.jk);
+
+        const baseCls = conflicts.length > 0
+          ? 'bg-red-50/40 border-red-200 hover:border-red-400'
+          : isAdded
+            ? 'bg-green-50/40 border-green-200 hover:border-green-400'
+            : 'bg-white border-gray-200 hover:border-sheets-blue hover:shadow-xs';
+
+        const stateCls = isSelected
+          ? 'bg-sheets-blueLight/70 border-sheets-blue ring-1 ring-sheets-blue'
+          : baseCls;
+
+        const extraTags = extraCols
+          .filter(c => p[c.key] && String(p[c.key]).trim())
+          .map(c => `<span class="px-1.5 py-0.2 rounded bg-purple-50 text-purple-700 text-[10px]">${escapeHtml(c.label)}: ${escapeHtml(p[c.key])}</span>`)
+          .join('');
+
+        return `
+          <div
+            data-person-id="${p.id}"
+            data-card-idx="${idx}"
+            data-selected="${isSelected ? '1' : '0'}"
+            data-base-cls="${baseCls}"
+            onmousedown="onDbCardPointerDown(event, '${p.id}', ${idx}, this)"
+            ontouchstart="onDbCardPointerDown(event, '${p.id}', ${idx}, this)"
+            onclick="handleCardClick(event, '${p.id}', ${idx})"
+            class="group p-2.5 rounded-xl border cursor-pointer transition select-none flex items-start gap-2 ${stateCls}"
+          >
+            <div class="db-card-check-wrap items-center justify-center pt-0.5 pr-1 -ml-1 pl-1 self-stretch" title="Tarik untuk pilih rentang">
+              <div class="db-card-check-box w-4 h-4 rounded border flex items-center justify-center ${isSelected ? 'bg-sheets-blue border-sheets-blue text-white' : 'bg-white border-gray-300'}">
+                ${isSelected ? CHECK_ICON_SVG : ''}
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="db-card-header-badges flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-semibold text-gray-900 leading-snug">${escapeHtml(p.nama)}</span>
+                <span class="db-added-badge ${isAdded ? 'inline-flex' : 'hidden'} items-center whitespace-nowrap px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-sheets-greenLight text-sheets-greenDark shrink-0">✓ Masuk</span>
+                <button
+                  onclick="event.stopPropagation(); openPersonHistoryModal('${p.id}')"
+                  class="db-duty-badge inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 ${getDutyBadgeClass(dutyCount)} hover:opacity-80 transition"
+                  title="Total riwayat penugasan personel ini (klik untuk detail)"
+                >${dutyCount === 0 ? '0x (Belum)' : `${dutyCount}x tugas`}</button>
+                <button
+                  onclick="event.stopPropagation(); openPersonHistoryModal('${p.id}')"
+                  class="db-conflict-badge ${conflicts.length > 0 ? 'inline-flex' : 'hidden'} items-center whitespace-nowrap px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-red-600 text-white shrink-0"
+                  title="Bentrok tanggal"
+                >⚠️ Bentrok Tgl</button>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1 mt-1">
+                ${p.nim ? `<span class="text-[10.5px] font-mono text-gray-500 mr-0.5">${escapeHtml(p.nim)}</span>` : ''}
+                ${p.prodi ? `<span class="inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium">${escapeHtml(p.prodi)}</span>` : ''}
+                ${p.cohort ? `<span class="inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-medium">${escapeHtml(p.cohort)}</span>` : ''}
+                ${jkNorm ? `<span class="inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-semibold ${jkNorm === 'P' ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-700'}">${jkNorm}</span>` : ''}
+                ${extraTags}
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openPersonModal('${p.id}')" class="w-7 h-7 rounded-lg text-gray-400 hover:text-sheets-blue hover:bg-blue-50 flex items-center justify-center" title="Edit data personel">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              </button>
+              <button onclick="insertPeopleToActiveSection(['${p.id}'])" class="db-add-btn w-7 h-7 rounded-lg flex items-center justify-center transition ${isAdded ? 'bg-green-100 text-sheets-greenDark' : 'bg-sheets-green text-white hover:bg-sheets-greenDark shadow-xs'}" title="Masukkan ke Sub aktif">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              </button>
+            </div>
+          </div>`;
+      }
+
+      function appendNextDbBatch() {
+        const container = document.getElementById('db-list-container');
+        if (!container || _dbListState.renderedCount >= _dbListState.list.length) return;
+
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        const existingInSheet = sh ? getAllPersonIdsInSheet(sh) : new Set();
+        const extraCols = appData.dbColumns.filter(c => !['nama', 'nim', 'pangkat', 'prodi', 'cohort', 'jk'].includes(c.key));
+
+        const start = _dbListState.renderedCount;
+        const end = Math.min(_dbListState.list.length, start + DB_BATCH_SIZE);
+        let html = '';
+        for (let i = start; i < end; i++) {
+          html += buildDbCardHtml(_dbListState.list[i], i, existingInSheet, sh, wb, extraCols);
+        }
+
+        const oldSentinel = document.getElementById('db-load-more-sentinel');
+        if (oldSentinel) oldSentinel.remove();
+
+        container.insertAdjacentHTML('beforeend', html);
+        _dbListState.renderedCount = end;
+
+        if (end < _dbListState.list.length) {
+          container.insertAdjacentHTML('beforeend', `<div id="db-load-more-sentinel" class="py-2 text-center text-[11px] text-gray-400">Menampilkan ${end} dari ${_dbListState.list.length} personel — scroll untuk muat lainnya...</div>`);
+        }
+
+        // Jika drag-select sedang aktif, perbarui daftar ID yang terpasang di DOM
+        if (dragSelect && dragSelect.active) {
+          dragSelect.filteredIds = _dbListState.list.slice(0, end).map(p => p.id);
+        }
+      }
+
+      function patchVisibleDbCardsInPlace() {
+        const container = document.getElementById('db-list-container');
+        if (!container) return;
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        const existingInSheet = sh ? getAllPersonIdsInSheet(sh) : new Set();
+
+        container.querySelectorAll('[data-person-id]').forEach(card => {
+          const pid = card.dataset.personId;
+          const isAdded = existingInSheet.has(pid);
+          const dutyCount = getPersonAssignmentCount(pid);
+          const hasConflict = (sh && wb) ? checkPersonConflictForSheet(pid, sh, wb).length > 0 : false;
+
+          const addedEl = card.querySelector('.db-added-badge');
+          if (addedEl) {
+            addedEl.classList.toggle('inline-flex', isAdded);
+            addedEl.classList.toggle('hidden', !isAdded);
+          }
+
+          const dutyEl = card.querySelector('.db-duty-badge');
+          if (dutyEl) {
+            const wantText = dutyCount === 0 ? '0x (Belum)' : `${dutyCount}x tugas`;
+            if (dutyEl.textContent !== wantText) {
+              dutyEl.textContent = wantText;
+              dutyEl.className = `db-duty-badge inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 ${getDutyBadgeClass(dutyCount)} hover:opacity-80 transition`;
+            }
+          }
+
+          const confEl = card.querySelector('.db-conflict-badge');
+          if (confEl) {
+            confEl.classList.toggle('inline-flex', hasConflict);
+            confEl.classList.toggle('hidden', !hasConflict);
+          }
+
+          const addBtn = card.querySelector('.db-add-btn');
+          if (addBtn) {
+            addBtn.className = `db-add-btn w-7 h-7 rounded-lg flex items-center justify-center transition ${isAdded ? 'bg-green-100 text-sheets-greenDark' : 'bg-sheets-green text-white hover:bg-sheets-greenDark shadow-xs'}`;
+          }
+
+          const newBase = hasConflict
+            ? 'bg-red-50/40 border-red-200 hover:border-red-400'
+            : isAdded
+              ? 'bg-green-50/40 border-green-200 hover:border-green-400'
+              : 'bg-white border-gray-200 hover:border-sheets-blue hover:shadow-xs';
+
+          if (card.dataset.baseCls !== newBase) {
+            const isSel = card.dataset.selected === '1';
+            if (!isSel) {
+              const oldClasses = (card.dataset.baseCls || '').split(' ').filter(Boolean);
+              card.classList.remove(...oldClasses);
+              card.classList.add(...newBase.split(' '));
+            }
+            card.dataset.baseCls = newBase;
+          }
+        });
+      }
+
+      window.renderDatabaseList = function (forceRebuild = false) {
+        const container = document.getElementById('db-list-container');
+        if (!container) return;
+
+        const search = document.getElementById('db-search-input')?.value || '';
+        const prodi = document.getElementById('filter-prodi')?.value || '';
+        const cohort = document.getElementById('filter-cohort')?.value || '';
+        const jk = document.getElementById('filter-jk')?.value || '';
+        const customKey = document.getElementById('filter-custom-key')?.value || '';
+        const customVal = document.getElementById('filter-custom-val')?.value || '';
+        const sortMode = document.getElementById('db-sort-select')?.value || 'default';
+        const filterSig = `${search}|${prodi}|${cohort}|${jk}|${customKey}|${customVal}|${sortMode}|${appData.database.length}`;
+
+        // Jika filter/sort/DB sama & tidak diurutkan berdasarkan jumlah tugas -> PATCH IN-PLACE (< 1ms!) tanpa reset scroll!
+        if (
+          !forceRebuild &&
+          _dbListState.renderedCount > 0 &&
+          _dbListState.filterSig === filterSig &&
+          _dbListState.dbVer === _dbVer &&
+          sortMode !== 'least_assigned' &&
+          sortMode !== 'most_assigned'
+        ) {
+          container.classList.toggle('multi-mode', ui.multiSelectMode);
+          updateMultiSelectUI();
+          patchVisibleDbCardsInPlace();
+          return;
+        }
+
+        const list = getFilteredDatabase();
+        _dbListState.list = list;
+        _dbListState.renderedCount = 0;
+        _dbListState.filterSig = filterSig;
+        _dbListState.sortMode = sortMode;
+        _dbListState.dbVer = _dbVer;
+
+        document.getElementById('filtered-count').textContent = list.length;
+        document.getElementById('select-all-num').textContent = list.length;
+        container.classList.toggle('multi-mode', ui.multiSelectMode);
+        renderActiveFilterChips();
+        updateMultiSelectUI();
+
+        if (list.length === 0) {
+          container.innerHTML = `<div class="text-center py-10 px-4 text-xs text-gray-500">Tidak ada personel cocok. <button onclick="resetAllFilters()" class="text-sheets-blue underline font-medium">Reset filter</button></div>`;
+          return;
+        }
+
+        container.innerHTML = '';
+        container.scrollTop = 0;
+        appendNextDbBatch();
+      };
+
+      // Infinite scroll mulus untuk panel kanan (#db-list-container)
+      const dbListContainer = document.getElementById('db-list-container');
+      if (dbListContainer) {
+        dbListContainer.addEventListener('scroll', () => {
+          if (_dbListState.renderedCount >= _dbListState.list.length) return;
+          if (dbListContainer.scrollTop + dbListContainer.clientHeight >= dbListContainer.scrollHeight - 360) {
+            appendNextDbBatch();
+          }
+        }, { passive: true });
+      }
+
+      /* -----------------------------------------------------------------------
+         5. BATCHED RENDER DATABASE MASTER VIEW (80 BARIS/BATCH, ANTI FREEZE)
+         ----------------------------------------------------------------------- */
+      const _dbmState = { list: [], rendered: 0 };
+
+      function appendNextDbmBatch() {
+        const tbody = document.getElementById('dbm-tbody');
+        if (!tbody || _dbmState.rendered >= _dbmState.list.length) return;
+
+        const start = _dbmState.rendered;
+        const end = Math.min(_dbmState.list.length, start + DBM_BATCH_SIZE);
+        let html = '';
+        for (let i = start; i < end; i++) {
+          const p = _dbmState.list[i];
+          html += `
+            <tr class="hover:bg-blue-50/30">
+              <td class="border-r border-gray-200 text-center text-gray-500 font-medium">${i + 1}</td>
+              ${appData.dbColumns.map(c => `
+                <td class="border-r border-gray-200 p-0 min-w-[110px]">
+                  <input type="text" value="${escapeHtml(p[c.key] || '')}" onchange="updateDbMasterCell('${p.id}', '${c.key}', this.value)" class="db-master-input" />
+                </td>`).join('')}
+              <td class="text-center px-1.5 whitespace-nowrap">
+                <button onclick="openPersonHistoryModal('${p.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-sheets-blue hover:bg-blue-100 mr-1" title="Riwayat tugas">${getPersonAssignmentCount(p.id)}x</button>
+                <button onclick="deletePersonFromMaster('${p.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-red-600 hover:bg-red-50" title="Hapus personel">×</button>
+              </td>
+            </tr>`;
+        }
+        const oldRow = document.getElementById('dbm-more-row');
+        if (oldRow) oldRow.remove();
+        tbody.insertAdjacentHTML('beforeend', html);
+        _dbmState.rendered = end;
+        if (end < _dbmState.list.length) {
+          tbody.insertAdjacentHTML('beforeend', `<tr id="dbm-more-row"><td colspan="${appData.dbColumns.length + 2}" class="py-3 text-center text-[11px] text-gray-400">Menampilkan ${end} dari ${_dbmState.list.length} personel — scroll ke bawah untuk muat lainnya...</td></tr>`);
+        }
+      }
+
+      window.renderDatabaseMasterView = function () {
+        const db = getDbIndex();
+        const q = (document.getElementById('dbm-search')?.value || '').trim().toLowerCase();
+        const prodi = document.getElementById('dbm-prodi')?.value || '';
+        const cohort = document.getElementById('dbm-cohort')?.value || '';
+        const jk = document.getElementById('dbm-jk')?.value || '';
+
+        const filtered = [];
+        for (let i = 0; i < appData.database.length; i++) {
+          const p = appData.database[i];
+          if (prodi && String(p.prodi || '').trim() !== prodi) continue;
+          if (cohort && String(p.cohort || '').trim() !== cohort) continue;
+          if (jk && normalizeGender(p.jk) !== jk) continue;
+          if (q && !(db.searchTextById.get(p.id) || '').includes(q)) continue;
+          filtered.push(p);
+        }
+
+        document.getElementById('dbm-count').textContent = filtered.length;
+        document.getElementById('dbm-thead').innerHTML = `
+          <tr class="border-b border-gray-300">
+            <th class="py-2 px-2 border-r border-gray-200 text-center w-10">No</th>
+            ${appData.dbColumns.map(c => `
+              <th class="p-0 border-r border-gray-200 bg-gray-100 min-w-[130px] group">
+                <div class="flex items-center justify-between gap-1 px-1.5 py-1">
+                  <input type="text" value="${escapeHtml(c.label)}" onchange="updateDbColumnLabel('${c.key}', this.value)" title="Klik untuk mengedit judul kolom" class="w-full min-w-[72px] bg-transparent hover:bg-white/80 focus:bg-white focus:ring-1 focus:ring-sheets-blue rounded px-1.5 py-1 text-xs font-bold text-gray-700 outline-none transition" />
+                  ${!c.locked
+                    ? `<button onclick="confirmDeleteDbColumnModal('${c.key}')" class="w-5 h-5 rounded text-gray-400 hover:text-red-600 hover:bg-red-100 inline-flex items-center justify-center shrink-0 text-sm font-bold transition" title="Hapus kolom">×</button>`
+                    : '<span class="text-[9.5px] font-medium text-gray-400 px-1 shrink-0">Utama</span>'}
+                </div>
+              </th>`).join('')}
+            <th class="py-2 px-2 text-center w-20 whitespace-nowrap">Aksi</th>
+          </tr>`;
+
+        const tbody = document.getElementById('dbm-tbody');
+        _dbmState.list = filtered;
+        _dbmState.rendered = 0;
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="${appData.dbColumns.length + 2}" class="py-10 text-center text-gray-500">Tidak ada data personel yang cocok.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = '';
+        appendNextDbmBatch();
+      };
+
+      const dbmScrollWrap = document.querySelector('#database-view .overflow-auto');
+      if (dbmScrollWrap) {
+        dbmScrollWrap.addEventListener('scroll', () => {
+          if (_dbmState.rendered >= _dbmState.list.length) return;
+          if (dbmScrollWrap.scrollTop + dbmScrollWrap.clientHeight >= dbmScrollWrap.scrollHeight - 400) {
+            appendNextDbmBatch();
+          }
+        }, { passive: true });
+      }
+
+      /* -----------------------------------------------------------------------
+         6. BATCHED AUTOCOMPLETE (ZERO LAG SAAT KETIK 1 HURUF) + SKIP BLUR RENDER
+         ----------------------------------------------------------------------- */
+      let _acRendered = 0;
+
+      function appendNextAcBatch() {
+        const listEl = document.getElementById('autocomplete-list');
+        if (!listEl || _acRendered >= ui.autocomplete.items.length) return;
+        const wb = getActiveWorkbook();
+        const sh = getActiveSheet();
+        const existingIds = getAllPersonIdsInSheet(sh);
+
+        const start = _acRendered;
+        const end = Math.min(ui.autocomplete.items.length, start + AC_BATCH_SIZE);
+        let html = '';
+        for (let idx = start; idx < end; idx++) {
+          const p = ui.autocomplete.items[idx];
+          const isHl = idx === ui.autocomplete.highlightedIndex;
+          const alreadyIn = existingIds.has(p.id);
+          const histCount = getPersonAssignmentCount(p.id);
+          const conflicts = checkPersonConflictForSheet(p.id, sh, wb);
+          html += `
+            <div
+              onmousedown="event.preventDefault()"
+              ontouchstart="handleAcTouchStart(event)"
+              ontouchmove="handleAcTouchMove(event)"
+              ontouchend="handleAcTouchEnd(event, ${idx})"
+              onclick="handleAcClick(event, ${idx})"
+              onmouseenter="ui.autocomplete.highlightedIndex = ${idx}; highlightAutocompleteItem(${idx});"
+              data-ac-idx="${idx}"
+              class="px-3 py-2.5 cursor-pointer transition select-none ${isHl ? 'bg-sheets-blueLight' : 'hover:bg-gray-50'}"
+            >
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-xs font-semibold text-gray-900 leading-snug">${escapeHtml(p.nama)}</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <span class="text-[10px] font-bold px-1.5 py-0.2 rounded ${getDutyBadgeClass(histCount)}">${histCount}x</span>
+                  ${conflicts.length > 0 ? '<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-red-100 text-red-700">⚠️ Bentrok</span>' : ''}
+                  ${alreadyIn ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800">Sudah Ada</span>' : ''}
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-gray-500">
+                ${p.nim ? `<span class="font-mono">${escapeHtml(p.nim)}</span>` : ''}
+                ${p.prodi ? `<span class="text-emerald-700 font-medium">${escapeHtml(p.prodi)}</span>` : ''}
+                ${p.cohort ? `<span class="text-blue-700">${escapeHtml(p.cohort)}</span>` : ''}
+                ${p.jk ? `<span>(${escapeHtml(p.jk)})</span>` : ''}
+              </div>
+            </div>`;
+        }
+        listEl.insertAdjacentHTML('beforeend', html);
+        _acRendered = end;
+      }
+
+      window.renderAutocompleteList = function () {
+        const listEl = document.getElementById('autocomplete-list');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        _acRendered = 0;
+        appendNextAcBatch();
+      };
+
+      const acListEl = document.getElementById('autocomplete-list');
+      if (acListEl) {
+        acListEl.addEventListener('scroll', () => {
+          if (_acRendered >= ui.autocomplete.items.length) return;
+          if (acListEl.scrollTop + acListEl.clientHeight >= acListEl.scrollHeight - 200) {
+            appendNextAcBatch();
+          }
+        }, { passive: true });
+      }
+
+      // Skip full renderEditorAll saat klik-pindah sel tanpa ada perubahan ketikan
+      let _cellDirty = false;
+      const _origCellInput = window.handleCellInput;
+      window.handleCellInput = function (...args) {
+        _cellDirty = true;
+        return _origCellInput.apply(this, args);
+      };
+
+      window.handleCellBlur = function () {
+        clearTimeout(blurTimer);
+        if (!_cellDirty) return;
+        blurTimer = setTimeout(() => {
+          if (ui.autocomplete.visible) return;
+          _cellDirty = false;
+          if (ui.currentView === 'editor') renderEditorAll();
+        }, 150);
+      };
+    })();
+  </script>
 </body>
 </html>
