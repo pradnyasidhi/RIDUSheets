@@ -180,7 +180,7 @@
       padding: 6px 8px;
     }
 
-    /* Sel Header & Data Bergaris Hitam Persis Foto 3 */
+    /* Sel Header & Data  Persis Foto 3 */
     .black-header-cell {
       border: 1.5px solid #111111 !important;
       background-color: #ffffff;
@@ -338,6 +338,120 @@
     .sheet-table tr.row-holding td.black-data-cell {
       animation: rowHoldFlash 0.28s ease-out;
     }
+    /* =====================================================================
+       SISTEM POP-OUT SIMULASI & SPOTLIGHT TOUR + REAL-TIME PRESENCE
+       ===================================================================== */
+    #tour-click-shield {
+      position: fixed;
+      inset: 0;
+      z-index: 9990;
+      background: transparent;
+    }
+    #tour-spotlight-ring {
+      position: fixed;
+      z-index: 9991;
+      border-radius: 12px;
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.62), 0 0 0 3px #188038, 0 0 24px rgba(24, 128, 56, 0.5);
+      pointer-events: none;
+      transition: top 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                  left 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                  width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                  height 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      animation: tourPulseRing 1.9s ease-in-out infinite;
+    }
+    @keyframes tourPulseRing {
+      0%, 100% {
+        box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.62), 0 0 0 3px #188038, 0 0 0 6px rgba(24, 128, 56, 0.32);
+      }
+      50% {
+        box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.62), 0 0 0 3px #1a73e8, 0 0 0 11px rgba(26, 115, 232, 0.14);
+      }
+    }
+    #tour-backdrop-center {
+      position: fixed;
+      inset: 0;
+      z-index: 9991;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(2px);
+      pointer-events: none;
+    }
+    #tour-popover {
+      position: fixed;
+      z-index: 9995;
+      width: min(380px, calc(100vw - 20px));
+      transition: top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  left 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.2s ease,
+                  transform 0.2s ease;
+    }
+    @keyframes simTyping {
+      0%, 15% { width: 0; }
+      45%, 85% { width: 100%; }
+      100% { width: 0; }
+    }
+    .sim-typing-bar {
+      display: inline-block;
+      overflow: hidden;
+      white-space: nowrap;
+      border-right: 2px solid #1a73e8;
+      animation: simTyping 3.2s steps(18, end) infinite;
+    }
+    @keyframes simDragSwipe {
+      0%, 15% { transform: translateY(0); opacity: 0.95; }
+      65%, 85% { transform: translateY(34px); opacity: 1; }
+      100% { transform: translateY(0); opacity: 0.95; }
+    }
+    .sim-drag-dot {
+      animation: simDragSwipe 2.4s ease-in-out infinite;
+    }
+
+    /* Real-Time Presence Avatar Stack ala Google Sheets */
+    .presence-avatar-btn {
+      position: relative;
+      transition: transform 0.15s ease, z-index 0.15s ease;
+    }
+    .presence-avatar-btn:hover {
+      transform: translateY(-1px) scale(1.06);
+      z-index: 15;
+    }
+    @keyframes presencePing {
+      0% { transform: scale(1); opacity: 0.85; }
+      75%, 100% { transform: scale(2.1); opacity: 0; }
+    }
+    .presence-ping-ring {
+      animation: presencePing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    /* =====================================================================
+       KARTU PROFIL DEVELOPER (TEMPLATE GLASS CARD)
+       ===================================================================== */
+    #dev-profile-backdrop {
+      animation: devFadeIn 0.2s ease-out;
+    }
+    #dev-profile-card {
+      animation: devCardPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes devFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes devCardPop {
+      from { opacity: 0; transform: translateY(14px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .dev-card-fade {
+      background: linear-gradient(
+        to bottom,
+        rgba(243, 245, 246, 0) 0%,
+        rgba(243, 245, 246, 0.42) 34%,
+        rgba(243, 245, 246, 0.86) 62%,
+        rgba(242, 244, 246, 0.98) 84%,
+        rgba(242, 244, 246, 1) 100%
+      );
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.65) 36%, #000000 66%);
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.65) 36%, #000000 66%);
+    }
   </style>
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none sm:select-auto">
@@ -351,7 +465,7 @@
       <div class="max-w-7xl mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5 md:gap-4">
         <!-- Kiri: Menu & Logo -->
         <div class="flex items-center gap-2.5 shrink-0 order-1">
-          <button onclick="openHelpModal()" class="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600" title="Panduan Aplikasi">
+          <button id="btn-dev-profile" onclick="openDeveloperProfileModal()" class="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600 transition" title="Profil Developer">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
           <div class="flex items-center gap-2">
@@ -376,8 +490,33 @@
           </div>
         </div>
 
-        <!-- Kanan: Spacer Seimbang Desktop agar Search Bar Tepat di Tengah Layar -->
-        <div class="hidden md:block w-[172px] shrink-0 order-3" aria-hidden="true"></div>
+        <!-- Kanan: Status Perangkat Online & Menu Petunjuk Penggunaan -->
+        <div class="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 order-2 md:order-3 md:min-w-[172px]">
+          <button
+            id="home-presence-pill"
+            onclick="openPresenceDirectoryModal()"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-gray-100 hover:bg-blue-50 text-gray-700 hover:text-sheets-blue border border-gray-200 transition whitespace-nowrap"
+            title="Lihat perangkat yang sedang online di RIDUSheets"
+          >
+            <span class="relative flex h-2 w-2 shrink-0">
+              <span class="presence-ping-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
+              <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span id="home-presence-count">1 online</span>
+          </button>
+
+          <button
+            id="btn-home-guide"
+            onclick="openGuideHubModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-sheets-greenLight text-sheets-greenDark border border-green-200 hover:bg-green-200/70 transition shadow-xs whitespace-nowrap"
+            title="Buka Menu Petunjuk & Simulasi Penggunaan Fitur"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span>Petunjuk</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -463,12 +602,13 @@
                   <div class="flex-1 bg-amber-400 rounded-t h-[45%]"></div>
                   <div class="flex-1 bg-pink-400 rounded-t h-[75%]"></div>
                 </div>
-                <div class="text-[8px] sm:text-[8.5px] text-purple-700 font-medium truncate">Rekap per Prodi, Cohort, L/P</div>
+                <div class="text-[8px] sm:text-[8.5px] text-purple-700 font-medium truncate">Rekap per Prodi, Cohort, Jenis Kelamin</div>
               </div>
               <div class="mt-1.5 text-xs font-semibold text-gray-800 group-hover:text-purple-700 truncate">Statistik Bulanan</div>
               <div class="text-[11px] text-gray-500 truncate">Analisis label penugasan per bulan</div>
             </button>
           </div>
+
         </div>
       </section>
 
@@ -546,7 +686,7 @@
         <button onclick="openPersonModal(null)" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark transition whitespace-nowrap">+ Personel</button>
 
         <button onclick="openAddDbLabelModal()" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-sheets-blue hover:bg-blue-100 transition whitespace-nowrap">+ Label Kolom</button>
-        <button onclick="openRefreshDatabaseModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition whitespace-nowrap" title="Force Restart / Sinkronkan Database dari GitHub atau Device Lain">
+        <button onclick="openRefreshDatabaseModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition whitespace-nowrap" title="Force Restart / Sinkronkan Database dari Server atau Device Lain">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Refresh</span>
         </button>
@@ -736,12 +876,12 @@
             </button>
 
             <div id="export-dropdown" class="hidden absolute left-0 mt-1.5 w-64 max-w-[calc(100vw-20px)] bg-white rounded-xl shadow-xl border border-gray-200 py-1.5 z-50">
-              <div class="px-3 py-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Format Rapi Garis Hitam</div>
+              <div class="px-3 py-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Format Rapi</div>
               <button onclick="exportActiveToExcel(); toggleExportMenu(false);" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm text-gray-700 hover:bg-sheets-greenLight hover:text-sheets-greenDark flex items-center gap-2.5">
                 <span class="w-6 h-6 rounded bg-green-100 text-green-700 flex items-center justify-center text-xs font-bold shrink-0">X</span>
                 <div class="min-w-0">
                   <div class="font-medium">Export Tab Ini ke Excel (.xlsx)</div>
-                  <div class="text-[11px] text-gray-500">Sub, garis hitam & nomor rapi</div>
+                  <div class="text-[11px] text-gray-500">Sub, format tabel & nomor rapi</div>
                 </div>
               </button>
               <button onclick="exportWorkbookToExcel(); toggleExportMenu(false);" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm text-gray-700 hover:bg-sheets-greenLight hover:text-sheets-greenDark flex items-center gap-2.5">
@@ -790,9 +930,42 @@
           </button>
         </div>
 
-        <!-- Kanan Header Kiri: Toggle Database Desktop saja (bersih tanpa tombol Cloud) -->
-        <div class="hidden md:flex items-center gap-1.5 shrink-0">
-          <button onclick="toggleRightPaneDesktop()" id="btn-toggle-right-pane" class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 whitespace-nowrap transition">
+        <!-- Kanan Header Kiri: Avatar Kolaborator Online ala Google Sheets + Toggle Database Desktop -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <!-- Avatar Stack Pendeteksi Perangkat yang Bergabung di Sheet -->
+          <div id="presence-editor-wrap" class="relative shrink-0">
+            <button
+              id="presence-editor-bar"
+              type="button"
+              onclick="togglePresencePopover(event)"
+              class="inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-0.5 rounded-full bg-white border border-gray-200 hover:border-sheets-blue hover:shadow-xs transition cursor-pointer"
+              title="Klik untuk melihat perangkat yang sedang bergabung di dokumen ini"
+            >
+              <div id="presence-avatar-stack" class="flex items-center -space-x-2"></div>
+              <span id="presence-count-label" class="text-[11px] font-semibold text-gray-700 whitespace-nowrap">1</span>
+            </button>
+
+            <!-- Pop-over Daftar Kolaborator Aktif -->
+            <div
+              id="presence-popover"
+              class="hidden absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-20px)] bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-50"
+            >
+              <div class="px-3.5 py-2.5 bg-sheets-surface border-b border-gray-200 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="relative flex h-2.5 w-2.5 shrink-0">
+                    <span class="presence-ping-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                  </span>
+                  <span class="text-xs font-bold text-gray-800 truncate">Bergabung di Sheet Ini</span>
+                </div>
+                <span id="presence-popover-count" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-sheets-greenLight text-sheets-greenDark shrink-0">1 aktif</span>
+              </div>
+              <div id="presence-popover-list" class="max-h-72 overflow-y-auto divide-y divide-gray-100"></div>
+              <div id="presence-popover-footer" class="px-3.5 py-2.5 bg-gray-50 border-t border-gray-200 flex items-center justify-between gap-2 text-[11px]"></div>
+            </div>
+          </div>
+
+          <button onclick="toggleRightPaneDesktop()" id="btn-toggle-right-pane" class="hidden md:inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 whitespace-nowrap transition">
             <span id="toggle-right-text">Tutup</span>
           </button>
         </div>
@@ -876,7 +1049,7 @@
         </button>
       </div>
 
-      <!-- PETAK KIRI: LEMBAR TABEL Sub BERGARIS HITAM -->
+      <!-- PETAK KIRI: LEMBAR TABEL Sub  -->
       <section id="left-pane" class="flex-1 flex flex-col bg-white overflow-hidden min-w-0 min-h-0">
 
         <!-- Banner Peringatan Konflik Jadwal -->
@@ -928,15 +1101,14 @@
           </div>
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] text-gray-500">Sub aktif:</span>
-            <select id="active-section-select" 
-<button id="btn-restore-sub-title" onclick="restoreSectionTitle(ui.activeSectionId)" class="hidden px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-sheets-greenDark border border-green-300 hover:bg-green-100 whitespace-nowrap transition" title="Tampilkan kembali judul Sub pada tabel ini">
+            <select id="active-section-select" onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white border border-sheets-green/60 text-sheets-greenDark rounded-md px-2 py-0.5 outline-none max-w-[155px] truncate"></select>
+            <button id="btn-restore-sub-title" onclick="restoreSectionTitle(ui.activeSectionId)" class="hidden px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-sheets-greenDark border border-green-300 hover:bg-green-100 whitespace-nowrap transition" title="Tampilkan kembali judul Sub pada tabel ini">
               + Judul Sub
             </button>
-onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white border border-sheets-green/60 text-sheets-greenDark rounded-md px-2 py-0.5 outline-none max-w-[155px] truncate"></select>
           </div>
         </div>
 
-        <!-- Area Grid Spreadsheet Bergaris Hitam -->
+        <!-- Area Grid Spreadsheet  -->
         <div id="sheet-scroll-container" class="flex-1 overflow-auto relative bg-white">
           <table class="sheet-table w-max min-w-full">
             <thead id="sheet-thead" class="sticky top-0 z-20"></thead>
@@ -1124,6 +1296,112 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
     </div>
   </div>
 
+  <!-- ==================== INTERACTIVE SPOTLIGHT POP-OUT TOUR ==================== -->
+  <div id="tour-root" class="hidden" aria-live="polite">
+    <div id="tour-click-shield"></div>
+    <div id="tour-backdrop-center" class="hidden"></div>
+    <div id="tour-spotlight-ring"></div>
+
+    <div id="tour-popover" class="bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
+      <div class="px-4 py-2.5 bg-gradient-to-r from-sheets-green to-emerald-600 text-white flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="tour-module-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 uppercase tracking-wide shrink-0">SELAMAT DATANG</span>
+          <span id="tour-step-counter" class="text-[11px] font-medium text-emerald-50 truncate">Langkah 1 / 14</span>
+        </div>
+        <button onclick="endInteractiveTour(false)" class="w-6 h-6 rounded-full hover:bg-white/20 flex items-center justify-center text-sm font-bold shrink-0" title="Tutup Simulasi (Esc)">×</button>
+      </div>
+
+      <div class="w-full h-1 bg-gray-100">
+        <div id="tour-progress-bar" class="h-full bg-sheets-blue transition-all duration-300" style="width: 10%;"></div>
+      </div>
+
+      <div class="p-4 space-y-3">
+        <h4 id="tour-title" class="text-sm font-bold text-gray-900 leading-snug">Judul Fitur</h4>
+        <p id="tour-desc" class="text-xs text-gray-600 leading-relaxed"></p>
+        <div id="tour-sim-box" class="hidden rounded-xl border border-blue-100 bg-sheets-surface p-2.5 text-[11px] text-gray-700"></div>
+      </div>
+
+      <div class="px-4 py-2.5 bg-gray-50 border-t border-gray-200 flex items-center justify-between gap-2">
+        <button onclick="endInteractiveTour(false)" class="text-[11.5px] font-medium text-gray-500 hover:text-gray-800 px-2 py-1">
+          Lewati
+        </button>
+        <div class="flex items-center gap-1.5">
+          <button id="tour-btn-prev" onclick="prevTourStep()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 disabled:opacity-40">
+            ← Kembali
+          </button>
+          <button id="tour-btn-next" onclick="nextTourStep()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark shadow-xs">
+            Lanjut →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== DEVELOPER PROFILE CARD MODAL (TEMPLATE FOTO 3) ==================== -->
+  <div id="dev-profile-backdrop" class="hidden fixed inset-0 z-[70] bg-black/45 backdrop-blur-[3px] flex items-center justify-center p-4" onclick="if(event.target===this) closeDeveloperProfileModal()">
+    <div id="dev-profile-card" class="w-full max-w-[336px] rounded-[34px] bg-white p-[10px] shadow-[0_24px_60px_rgba(15,23,42,0.28)] border border-white/80">
+      <div class="relative rounded-[26px] overflow-hidden aspect-[3/4.35] bg-gradient-to-br from-[#cdd8dc] via-[#dfe6e9] to-[#eef2f5] flex flex-col justify-end">
+        <!-- Tombol Tutup -->
+        <button
+          type="button"
+          onclick="closeDeveloperProfileModal()"
+          class="absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-full bg-white/75 hover:bg-white text-gray-700 backdrop-blur-md shadow-sm flex items-center justify-center transition"
+          title="Tutup"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+
+        <!-- Foto Full-Bleed Developer -->
+        <img id="dev-profile-photo" src="" alt="Foto Developer" class="absolute inset-0 w-full h-full object-cover object-top select-none" />
+        <!-- Fallback Monogram jika foto belum diunggah -->
+        <div id="dev-profile-fallback" class="hidden absolute inset-0 flex items-center justify-center pb-28 bg-gradient-to-br from-[#cbd9d3] via-[#dde7e3] to-[#edf2f4]">
+          <div class="w-24 h-24 rounded-full bg-white/85 shadow-lg flex items-center justify-center text-3xl font-bold text-sheets-greenDark border-4 border-white" id="dev-profile-initials">NP</div>
+        </div>
+
+        <!-- Lapisan Fade Kaca Lembut Bawah ala Foto 3 -->
+        <div class="dev-card-fade absolute inset-x-0 bottom-0 h-[56%] pointer-events-none"></div>
+
+        <!-- Konten Bawah Kartu -->
+        <div class="relative z-10 px-5 pb-5 pt-12">
+          <div class="flex items-center gap-1.5">
+            <h3 id="dev-profile-name" class="text-[21px] font-bold text-[#14171a] tracking-tight leading-tight truncate">Ni Komang Pradnya</h3>
+            <span id="dev-profile-verified" class="inline-flex items-center justify-center shrink-0" title="Verified Developer">
+              <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2L14.55 3.62L17.56 3.56L18.92 6.26L21.5 7.82L21.18 10.82L22.5 13.5L20.66 15.88L20.44 18.88L17.64 19.96L15.82 22.38L12.88 21.74L10.12 22.8L7.94 20.74L4.98 20.22L4.2 17.3L1.94 15.28L2.82 12.4L1.76 9.58L4.04 7.58L4.82 4.66L7.78 4.14L9.96 2.08L12 2Z" fill="#15803d"/>
+                <path d="M8.75 12.25L10.95 14.45L15.5 9.85" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+          </div>
+
+          <p id="dev-profile-bio" class="mt-1.5 text-[13px] text-[#374151] leading-snug font-normal"></p>
+
+         <!-- Baris Bawah: 2 Kolom Teks + Tombol Telegram -->
+          <div class="mt-5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0 flex-1 text-[9px] font-semibold text-[#1f2937]">
+              <span id="dev-profile-col1" class="truncate"></span>
+              <span id="dev-profile-col-sep" class="text-gray-400 font-normal select-none">•</span>
+              <span id="dev-profile-col2" class="truncate"></span>
+            </div>
+
+            <a
+              id="dev-profile-telegram-btn"
+              href="https://t.me/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 hover:bg-white text-[12px] font-semibold text-[#111827] shadow-[0_6px_18px_rgba(15,23,42,0.10)] border border-white transition active:scale-95 shrink-0 whitespace-nowrap"
+            >
+              <span id="dev-profile-btn-text">Telegram</span>
+              <svg class="w-3.5 h-3.5 text-[#229ED9] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M21.94 4.66a1.5 1.5 0 0 0-1.63-.24L2.95 11.4a1.45 1.45 0 0 0 .1 2.72l4.42 1.44 1.69 5.18a1.15 1.15 0 0 0 1.92.44l2.58-2.52 4.66 3.43a1.5 1.5 0 0 0 2.34-.9l2.43-15.1a1.5 1.5 0 0 0-1.15-1.43ZM9.46 14.95l8.86-5.58-6.97 6.87-.45 3.16-1.44-4.45Z"/>
+              </svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
   <script>
     const STORAGE_KEY = 'ridusheets_clean_v2';
@@ -1141,12 +1419,25 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       // 2. Nama ruang kerja tim (biarkan sama agar seluruh staf mengakses data yang sama)
       workspaceId: 'pers-univ-2026',
 
-      // 3. Nama file database pers master di repository GitHub Anda (sejajar dengan index.html)
+      // 3. Nama file database pers master di repository GitHub
       githubDbPath: './database_pers.xlsx',
 
-      // 4. (Opsional) URL Cloudflare Worker Proxy (ridu-ai-worker.js) agar AI Cloud (Gemini/Groq) aktif aman di GitHub Pages:
-      //    Contoh: 'https://ridu-ai-proxy.namaanda.workers.dev' — Kosongkan '' untuk mode 100% lokal (otomatis fallback saat offline)
+      // 4. (Opsional) URL Cloudflare Worker Proxy (ridu-ai-worker.js) 
       aiProxyUrl: 'https://ridu-ai-proxy.pradnyasidhi.workers.dev'
+    };
+
+    /* =========================================================================
+       KONFIGURASI PROFIL DEVELOPER 
+       ========================================================================= */
+    const DEVELOPER_PROFILE = {
+      photoUrl: './developer.jpg',      
+      name: 'Ni Komang Pradnya',       
+      verified: true,                   
+      bio: 'Kadet Mahasiswi Informatika UNHAN RI yang berfokus pada inovasi kemudahan & efisiensi birokrasi.',
+      col1Text: 'INFORMATICS',             // Kolom teks 1 
+      col2Text: 'NARA ARVYAKSA',            // Kolom teks 2 
+      telegramUrl: 'https://t.me/pradnyasidhi',
+      buttonText: 'Telegram'            
     };
 
     /* =========================================================================
@@ -1948,7 +2239,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       }))));
       persistState();
       populateDatabaseMasterFilters();
-      showToast('Data master tersimpan & tersinkronisasi', 'success');
+      showToast('Database tersimpan & tersinkronisasi', 'success');
     }
 
     function deletePersonFromMaster(personId) {
@@ -2025,7 +2316,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         const ws = XLSX.utils.aoa_to_sheet(aoa);
         XLSX.utils.book_append_sheet(wb, ws, 'DATABASE_PERS');
         XLSX.writeFile(wb, 'database_pers.xlsx');
-        showToast('File database_pers.xlsx diunduh! Siap di-upload ke GitHub.', 'success');
+        showToast('File database_pers.xlsx diunduh!', 'success');
       } catch (e) {
         showToast('Gagal mengekspor database', 'error');
       }
@@ -2284,7 +2575,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
             <div class="text-lg font-bold text-sheets-blue mt-0.5">${activitySet.size} <span class="text-xs font-normal text-gray-500">kegiatan</span></div>
           </div>
           <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
-            <div class="text-[11px] text-gray-500">Komposisi Gender (L / P)</div>
+            <div class="text-[11px] text-gray-500">Komposisi Jenis Kelamin (L / P)</div>
             <div class="text-lg font-bold text-gray-800 mt-0.5">${maleCount} L • ${femaleCount} P</div>
           </div>
         </div>
@@ -2382,7 +2673,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       </th></tr>`;
       thead.innerHTML = letterRow;
 
-      // TBODY: Render tiap Sub (Banner Sub + Header Bergaris Hitam + Baris Data)
+      // TBODY: Render tiap Sub (Banner Sub + Header  + Baris Data)
       const tbody = document.getElementById('sheet-tbody');
       let bodyHtml = '';
       let visualRowIndex = 1;
@@ -2417,7 +2708,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           </tr>
         `;
 
-        // 2) Baris Header Tabel Bergaris Hitam (NO URUT | NO | NAMA | NIM | PRODI | PANGKAT | L/P | BAGIAN)
+        // 2) Baris Header Tabel  (NO URUT | NO | NAMA | NIM | PRODI | PANGKAT | L/P | BAGIAN)
         bodyHtml += `<tr>`;
         bodyHtml += `<td class="sheet-row-num">${visualRowIndex++}</td>`;
         bodyHtml += `<th class="black-header-cell text-center text-[11.5px] font-bold text-black px-1 py-1.5 select-none">NO URUT</th>`;
@@ -3850,7 +4141,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           rowMeta.push('Sub');
         }
 
-        // Baris Header Bergaris Hitam
+        // Baris Header 
         aoa.push(['NO URUT', 'NO', ...sheet.columns.map(c => formatValueCase(c.label))]);
         rowMeta.push('header');
 
@@ -3927,7 +4218,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         const safeTab = (sh.tabName || 'Sheet1').slice(0, 31).replace(/[\\/?*[\]]/g, '');
         XLSX.utils.book_append_sheet(wb, ws, safeTab || 'Sheet1');
         XLSX.writeFile(wb, `${sanitizeFilename(wbData.name + '_' + sh.tabName)}.xlsx`);
-        showToast('Excel (.xlsx) bergaris hitam berhasil diunduh!', 'success');
+        showToast('Excel (.xlsx)  berhasil diunduh!', 'success');
       } catch (err) {
         console.error(err);
         showToast('Gagal mengekspor Excel', 'error');
@@ -4024,7 +4315,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('Dokumen Docs (.doc) bergaris hitam berhasil diunduh!', 'success');
+        showToast('Dokumen Docs (.doc)  berhasil diunduh!', 'success');
       } catch (err) {
         console.error(err);
         showToast('Gagal mengekspor Docs', 'error');
@@ -4117,7 +4408,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         document.removeEventListener('copy', onCopy);
         holder.remove();
 
-        showToast('Tabel & format garis hitam tersalin! Langsung Ctrl+V ke Google Sheets / Excel / Docs.', 'success');
+        showToast('Tabel & format tersalin! Langsung Ctrl+V ke Google Sheets / Excel / Docs.', 'success');
       } catch (e) {
         console.error(e);
         showToast('Gagal menyalin tabel', 'error');
@@ -5196,12 +5487,12 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
     const CADET_FUZZY_RANK_WORDS = ['prajurit', 'kopral', 'sersan', 'mayor', 'kadet', 'mahasiswa'];
     const CADET_FUZZY_PRODI_WORDS = ['informatika', 'kedokteran', 'farmasi', 'matematika', 'fisika', 'kimia', 'biologi', 'elektro', 'mesin', 'sipil', 'teknik', 'rekayasa', 'konstruksi', 'internasional', 'pertahanan', 'kelautan', 'peternakan', 'perikanan', 'pertanian'];
 
-    // Hapus seluruh kode pangkat & prodi kadet (PK IF, SK IF, SMDK KU, Sersan Kadet Informatika, dll.) agar hanya nama personel yang dideteksi
+    // Hapus seluruh kode pangkat & prodi kadet (PK IF, SK IF, SMDK, Sersan Kadet Informatika, dll.) agar hanya nama personel yang dideteksi
     function stripCadetPrefix(raw) {
       let s = String(raw || '').trim();
       if (!s) return '';
 
-      // Buang catatan tanda kurung berisi pangkat/prodi/cohort/gender (misal "(sersan kadet informatika)", "(CO 4)", "(IF)")
+      // Buang catatan tanda kurung berisi pangkat/prodi/cohort (misal "(sersan kadet informatika)", "(CO 4)", "(IF)")
       s = s.replace(/\(([^)]+)\)/g, (full, inner) => {
         const low = normalizeSearchStr(inner);
         const words = low.split(' ').filter(Boolean);
@@ -5938,7 +6229,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
           return;
         }
         if (/^salin(?:\s+tabel)?/i.test(text)) {
-          actions.push({ checked: true, type: 'copy_table', label: 'Salin tabel ke clipboard (format garis hitam)' });
+          actions.push({ checked: true, type: 'copy_table', label: 'Salin tabel ke clipboard' });
           return;
         }
 
@@ -6883,7 +7174,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         } else if (tool === 'update_db_person' && st.query && st.data) {
           const { candidates } = findPersonCandidatesLocal(st.query);
           if (candidates.length > 0) {
-            actions.push({ checked: true, type: 'update_db_person', personId: candidates[0].id, personName: candidates[0].nama, data: st.data, label: `Perbarui data master ${candidates[0].nama}` });
+            actions.push({ checked: true, type: 'update_db_person', personId: candidates[0].id, personName: candidates[0].nama, data: st.data, label: `Perbarui database ${candidates[0].nama}` });
           } else {
             unmatched.push(`DB: ${st.query}`);
           }
@@ -6896,7 +7187,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
             export_excel: 'Export tab aktif ke Excel (.xlsx)',
             export_all: 'Export semua tab dokumen ke Excel (.xlsx)',
             export_docs: 'Export tab aktif ke Docs (.doc)',
-            copy_table: 'Salin tabel ke clipboard (format garis hitam)'
+            copy_table: 'Salin tabel ke clipboard'
           };
           actions.push({ checked: true, type: tool, label: lblMap[tool] });
         }
@@ -7564,8 +7855,8 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
             refreshActiveViewUI();
             showToast(
               forceReload
-                ? `Database berhasil di-restart dari GitHub (${imported.length} personel)!`
-                : `Database GitHub dimuat (${imported.length} personel)`,
+                ? `Database berhasil di-restart dari Server (${imported.length} personel)!`
+                : `Database Server dimuat (${imported.length} personel)`,
               'success'
             );
             return true;
@@ -7573,7 +7864,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
         } catch (e) {}
       }
       if (forceReload) {
-        showToast('File database di GitHub tidak ditemukan atau gagal diakses.', 'error');
+        showToast('File database di Server tidak ditemukan atau gagal diakses.', 'error');
       }
       return false;
     }
@@ -7614,9 +7905,9 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
               </div>
               <div class="min-w-0">
-                <div class="font-bold text-gray-900">Force Restart dari File GitHub (${escapeHtml(OWNER_CONFIG.githubDbPath || './database_pers.xlsx')})</div>
+                <div class="font-bold text-gray-900">Force Restart dari File Server (${escapeHtml(OWNER_CONFIG.githubDbPath || './database_pers.xlsx')})</div>
                 <div class="text-[11px] text-gray-600 mt-0.5">
-                  Muat ulang paksa file database terbaru dari repository GitHub (tanpa cache) & timpa database saat ini. Dokumen kegiatan Anda tetap aman.
+                  Muat ulang paksa file database terbaru dari repository Server (tanpa cache) & timpa database saat ini. Dokumen kegiatan Anda tetap aman.
                 </div>
               </div>
             </button>
@@ -8328,7 +8619,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
             <p><b>1. Database Pers UNHAN RI:</b> Impor file Excel/CSV atau tambah personel secara manual melalui menu Database Pers UNHAN RI.</p>
             <p><b>2. Pengisian Cepat:</b> Ketik sebagian nama/NIM langsung di sel tabel untuk Auto-Fill, atau klik/tahan (hold) personel di panel kanan untuk memasukkan sekaligus.</p>
             <p><b>3. Pemerataan & Konflik:</b> Pantau jumlah penugasan tiap personel dan deteksi otomatis konflik jadwal di tanggal yang sama.</p>
-            <p><b>4. Export:</b> Unduh hasil tabel bergaris hitam rapi ke Excel (.xlsx), Docs (.doc), atau salin langsung ke Google Sheets.</p>
+            <p><b>4. Export:</b> Unduh hasil tabel  rapi ke Excel (.xlsx), Docs (.doc), atau salin langsung ke Google Sheets.</p>
           </div>
         `,
         `
@@ -8456,11 +8747,21 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
     document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
     window.addEventListener('DOMContentLoaded', async () => {
+      if ('scrollRestoration' in history) {
+        try { history.scrollRestoration = 'manual'; } catch (e) {}
+      }
       initUndoHistory();
       recomputeAnalytics();
-      goToHome();
+      if (typeof window.restoreInitialRouteAndSession === 'function') {
+        window.restoreInitialRouteAndSession();
+      } else {
+        goToHome();
+      }
       await initCloudAutoSync();
       await tryAutoLoadGitHubDatabase();
+      if (typeof window.finalizeSessionAfterAsyncLoad === 'function') {
+        window.finalizeSessionAfterAsyncLoad();
+      }
       initUndoHistory();
     });
   </script>
@@ -9262,7 +9563,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
                 <div class="text-[11px] text-gray-600">Menyalin seluruh Sub & data dari tab ini ke tab lain</div>
               </button>
               <button onclick="copySheetToClipboard(); closeModal();" class="w-full text-left p-3 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 transition">
-                <div class="font-bold text-gray-700">Salin Format Garis Hitam (untuk Google Sheets / Excel / Docs)</div>
+                <div class="font-bold text-gray-700">Salin Format Tabel (untuk Google Sheets / Excel / Docs)</div>
                 <div class="text-[11px] text-gray-500">Salin ke clipboard komputer (Ctrl+V di aplikasi luar)</div>
               </button>
             </div>
@@ -9712,7 +10013,7 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
               </tr>`;
           }
 
-          // 2) Baris Header Tabel Bergaris Hitam
+          // 2) Baris Header Tabel 
           bodyHtml += `<tr onclick="setActiveSection('${sec.id}', false)">`;
           bodyHtml += `<td class="sheet-row-num">${visualRowIndex++}</td>`;
           if (ui.tableSelectMode) {
@@ -13129,5 +13430,2197 @@ onchange="setActiveSection(this.value)" class="text-xs font-semibold bg-white bo
       };
     })();
   </script>
+
+  <!-- ========================================================================
+       RIDUSHEETS FEATURE PACK: REAL-TIME PRESENCE (ALA GOOGLE SHEETS)
+       & SIMULASI POP-OUT FITUR + AUTO-ONBOARDING PENGGUNA BARU
+       ======================================================================== -->
+  <script>
+    /* =========================================================================
+       PART 1: REAL-TIME PRESENCE (PENDETEKSI PERANGKAT BERGABUNG DI SHEET)
+       ========================================================================= */
+    (function initRiduRealtimePresence() {
+      const DEVICE_PROFILE_KEY = 'ridusheets_device_profile_v1';
+      const STALE_TIMEOUT_MS = 45000;
+      const HEARTBEAT_MS = 12000;
+      const POLL_FALLBACK_MS = 15000;
+
+      const AVATAR_PALETTE = [
+        { bg: '#1a73e8', ring: '#93c5fd', light: '#e8f0fe', text: '#1d4ed8' },
+        { bg: '#188038', ring: '#86efac', light: '#e6f4ea', text: '#137333' },
+        { bg: '#d93025', ring: '#fca5a5', light: '#fce8e6', text: '#b91c1c' },
+        { bg: '#e37400', ring: '#fcd34d', light: '#fef3c7', text: '#b45309' },
+        { bg: '#9334e6', ring: '#d8b4fe', light: '#f3e8ff', text: '#7e22ce' },
+        { bg: '#00897b', ring: '#5eead4', light: '#ccfbf1', text: '#0f766e' },
+        { bg: '#e91e63', ring: '#f9a8d4', light: '#fce7f3', text: '#be185d' },
+        { bg: '#3949ab', ring: '#a5b4fc', light: '#e0e7ff', text: '#3730a3' },
+        { bg: '#0284c7', ring: '#7dd3fc', light: '#e0f2fe', text: '#0369a1' },
+        { bg: '#65a30d', ring: '#bef264', light: '#ecfccb', text: '#4d7c0f' },
+        { bg: '#c026d3', ring: '#f0abfc', light: '#fae8ff', text: '#a21caf' },
+        { bg: '#ea580c', ring: '#fdba74', light: '#ffedd5', text: '#c2410c' }
+      ];
+
+      const AVATAR_CREATURES = [
+        { icon: '🦅', name: 'Elang' },
+        { icon: '🐯', name: 'Harimau' },
+        { icon: '🦊', name: 'Rubah' },
+        { icon: '🐺', name: 'Serigala' },
+        { icon: '🐬', name: 'Lumba-lumba' },
+        { icon: '🐼', name: 'Panda' },
+        { icon: '🦌', name: 'Rusa' },
+        { icon: '🐨', name: 'Koala' },
+        { icon: '🦁', name: 'Singa' },
+        { icon: '🦉', name: 'Burung Hantu' },
+        { icon: '🐋', name: 'Paus' },
+        { icon: '🐢', name: 'Penyu' },
+        { icon: '🦘', name: 'Kangguru' },
+        { icon: '🦩', name: 'Flamingo' },
+        { icon: '🐱', name: 'Kucing' },
+        { icon: '🐙', name: 'Gurita' }
+      ];
+
+      function sanitizeDeviceModel(rawModel) {
+        const cleaned = String(rawModel || '')
+          .replace(/Build\/.*$/i, '')
+          .replace(/\b(wv|Mobile|Android|Linux|U|K)\b/gi, '')
+          .replace(/[^a-zA-Z0-9\- ]+/g, ' ')
+          .trim()
+          .replace(/\s+/g, '-')
+          .toUpperCase();
+        if (!cleaned || cleaned.length < 2) return '';
+        return cleaned.slice(0, 14).replace(/-+$/, '');
+      }
+
+      function detectDeviceMeta() {
+        const ua = navigator.userAgent || '';
+        const isIpad = /iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isIphone = /iPhone|iPod/i.test(ua);
+        const isAndroid = /Android/i.test(ua);
+        const isTablet = isIpad || /Tablet|PlayBook|Silk|(Android(?!.*Mobile))/i.test(ua);
+        const isMobile = !isTablet && (isIphone || isAndroid || /webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua));
+
+        const deviceType = isTablet ? 'Tablet' : (isMobile ? 'Mobile' : 'Desktop');
+
+        let os = 'Web';
+        if (/Windows/i.test(ua)) os = 'Windows';
+        else if (isIphone || isIpad) os = 'iOS';
+        else if (isAndroid) os = 'Android';
+        else if (/Mac OS X/i.test(ua)) os = 'macOS';
+        else if (/Linux/i.test(ua)) os = 'Linux';
+
+        let browser = 'Browser';
+        if (/Edg\//i.test(ua)) browser = 'Edge';
+        else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+        else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung';
+        else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
+        else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+        else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+
+        let model = '';
+        if (isAndroid) {
+          const m = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|[;)])/i);
+          if (m && m[1]) model = sanitizeDeviceModel(m[1]);
+        } else if (isIphone) {
+          model = 'IPHONE';
+        } else if (isIpad) {
+          model = 'IPAD';
+        } else if (os === 'Windows') {
+          model = 'WIN';
+        } else if (os === 'macOS') {
+          model = 'MAC';
+        } else if (os === 'Linux') {
+          model = 'LINUX';
+        }
+
+        const prefix = model || (isTablet ? 'TAB' : (isMobile ? 'HP' : 'PC'));
+        return { prefix, model, deviceType, osBrowser: `${os} • ${browser}` };
+      }
+
+      function generateRandomCode(len = 4) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        if (window.crypto && window.crypto.getRandomValues) {
+          const arr = new Uint32Array(len);
+          window.crypto.getRandomValues(arr);
+          for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+        } else {
+          for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return out;
+      }
+
+      function loadOrCreateDeviceProfile() {
+        const meta = detectDeviceMeta();
+        try {
+          const raw = localStorage.getItem(DEVICE_PROFILE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.deviceCode && parsed.color && parsed.icon) {
+              const suffix = parsed.shortId || parsed.deviceCode.split('-').pop() || generateRandomCode(4);
+              parsed.shortId = suffix;
+              if (meta.prefix) {
+                parsed.deviceCode = `${meta.prefix}-${suffix}`;
+              }
+              parsed.deviceType = meta.deviceType;
+              parsed.osBrowser = meta.osBrowser;
+              try { localStorage.setItem(DEVICE_PROFILE_KEY, JSON.stringify(parsed)); } catch (e) {}
+              return parsed;
+            }
+          }
+        } catch (e) {}
+
+        const shortId = generateRandomCode(4);
+        const creature = AVATAR_CREATURES[Math.floor(Math.random() * AVATAR_CREATURES.length)];
+        const palette = AVATAR_PALETTE[Math.floor(Math.random() * AVATAR_PALETTE.length)];
+        const profile = {
+          shortId,
+          deviceCode: `${meta.prefix}-${shortId}`,
+          displayName: creature.name,
+          customName: '',
+          icon: creature.icon,
+          color: palette.bg,
+          lightColor: palette.light,
+          textColor: palette.text,
+          deviceType: meta.deviceType,
+          osBrowser: meta.osBrowser
+        };
+        try { localStorage.setItem(DEVICE_PROFILE_KEY, JSON.stringify(profile)); } catch (e) {}
+        return profile;
+      }
+
+      const myProfile = loadOrCreateDeviceProfile();
+
+      // Ambil model HP asli di Chrome/Edge Android modern lewat Client Hints API
+      if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+        navigator.userAgentData.getHighEntropyValues(['model', 'platform']).then((hints) => {
+          const realModel = sanitizeDeviceModel(hints && hints.model);
+          if (realModel) {
+            const suffix = myProfile.shortId || myProfile.deviceCode.split('-').pop() || generateRandomCode(4);
+            const updatedCode = `${realModel}-${suffix}`;
+            if (myProfile.deviceCode !== updatedCode) {
+              myProfile.shortId = suffix;
+              myProfile.deviceCode = updatedCode;
+              try { localStorage.setItem(DEVICE_PROFILE_KEY, JSON.stringify(myProfile)); } catch (e) {}
+              pushMyPresence(true);
+            }
+          }
+        }).catch(() => {});
+      }
+      const mySessionId = `sess_${myProfile.deviceCode.replace(/[^A-Z0-9]/g, '')}_${Date.now().toString(36)}_${generateRandomCode(3)}`;
+      const peersMap = new Map(); // sessionId -> presence record
+      let presenceEventSource = null;
+      let heartbeatTimer = null;
+      let pollTimer = null;
+      let localChannel = null;
+      let popoverOpen = false;
+      let lastPushPayloadSig = '';
+      let lastPushAt = 0;
+
+      function getPresenceBaseUrl() {
+        const base = (OWNER_CONFIG.firebaseUrl || '').trim().replace(/\/+$/, '');
+        const wsId = (OWNER_CONFIG.workspaceId || 'pers-univ-utama').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+        return `${base}/perssheets_presence/${wsId}`;
+      }
+
+      function getMyPresenceRecord() {
+        const wb = typeof getActiveWorkbook === 'function' ? getActiveWorkbook() : null;
+        const sh = typeof getActiveSheet === 'function' ? getActiveSheet() : null;
+        const isTourDemo = Boolean(wb && wb._isTourDemo);
+        const cellRefEl = document.getElementById('active-cell-ref');
+
+        return {
+          sessionId: mySessionId,
+          deviceCode: myProfile.deviceCode,
+          displayName: myProfile.customName || myProfile.displayName,
+          icon: myProfile.icon,
+          color: myProfile.color,
+          lightColor: myProfile.lightColor || '#e8f0fe',
+          textColor: myProfile.textColor || '#1d4ed8',
+          deviceType: myProfile.deviceType,
+          osBrowser: myProfile.osBrowser,
+          view: isTourDemo ? 'home' : (ui.currentView || 'home'),
+          workbookId: (ui.currentView === 'editor' && wb && !isTourDemo) ? wb.id : '',
+          workbookName: (ui.currentView === 'editor' && wb && !isTourDemo) ? (wb.name || '') : '',
+          sheetId: (ui.currentView === 'editor' && sh && !isTourDemo) ? sh.id : '',
+          sheetName: (ui.currentView === 'editor' && sh && !isTourDemo) ? (sh.tabName || '') : '',
+          activeCellRef: (ui.currentView === 'editor' && !isTourDemo && cellRefEl) ? (cellRefEl.textContent || '') : '',
+          lastSeen: Date.now()
+        };
+      }
+
+      function pruneAndGetActivePeers() {
+        const now = Date.now();
+        // Selalu perbarui record diri sendiri di map lokal
+        peersMap.set(mySessionId, getMyPresenceRecord());
+
+        const active = [];
+        peersMap.forEach((rec, sid) => {
+          if (!rec || !rec.deviceCode) {
+            peersMap.delete(sid);
+            return;
+          }
+          if (sid !== mySessionId && now - (rec.lastSeen || 0) > STALE_TIMEOUT_MS) {
+            peersMap.delete(sid);
+            return;
+          }
+          active.push(rec);
+        });
+
+        // Urutkan: diri sendiri dulu, lalu yang paling baru aktif
+        active.sort((a, b) => {
+          if (a.sessionId === mySessionId) return -1;
+          if (b.sessionId === mySessionId) return 1;
+          return (b.lastSeen || 0) - (a.lastSeen || 0);
+        });
+        return active;
+      }
+
+      function getPeersForWorkbook(wbId) {
+        if (!wbId) return [];
+        return pruneAndGetActivePeers().filter(p => p.view === 'editor' && p.workbookId === wbId);
+      }
+
+      function formatAgoShort(ts) {
+        const diff = Math.max(0, Math.round((Date.now() - (ts || Date.now())) / 1000));
+        if (diff < 8) return 'Aktif sekarang';
+        if (diff < 60) return `${diff} dtk lalu`;
+        return `${Math.floor(diff / 60)} mnt lalu`;
+      }
+
+      function renderPresenceAvatarCircle(peer, sizeCls = 'w-7 h-7 text-xs') {
+        const isMe = peer.sessionId === mySessionId;
+        const tooltip = `${peer.displayName} (${peer.deviceCode})${isMe ? ' — Anda' : ''}${peer.sheetName ? ' • Tab ' + peer.sheetName : ''}`;
+        return `
+          <span
+            class="presence-avatar-btn inline-flex items-center justify-center rounded-full border-2 border-white shadow-xs font-bold select-none shrink-0 ${sizeCls}"
+            style="background-color:${escapeHtml(peer.color || '#1a73e8')}; color:#ffffff; box-shadow: 0 0 0 1.5px ${escapeHtml(peer.color || '#1a73e8')}40;"
+            title="${escapeHtml(tooltip)}"
+          >
+            <span class="leading-none">${escapeHtml(peer.icon || '👤')}</span>
+          </span>
+        `;
+      }
+
+      function renderEditorPresenceUI() {
+        const stackEl = document.getElementById('presence-avatar-stack');
+        const countEl = document.getElementById('presence-count-label');
+        const popCountEl = document.getElementById('presence-popover-count');
+        const popListEl = document.getElementById('presence-popover-list');
+        const popFooterEl = document.getElementById('presence-popover-footer');
+        const homeCountEl = document.getElementById('home-presence-count');
+
+        const allActive = pruneAndGetActivePeers();
+        if (homeCountEl) {
+          homeCountEl.textContent = `${allActive.length} online`;
+        }
+
+        const wb = typeof getActiveWorkbook === 'function' ? getActiveWorkbook() : null;
+        const sh = typeof getActiveSheet === 'function' ? getActiveSheet() : null;
+        const inThisWb = (wb && !wb._isTourDemo)
+          ? allActive.filter(p => p.view === 'editor' && p.workbookId === wb.id)
+          : [getMyPresenceRecord()];
+        const othersElsewhere = allActive.filter(p => !inThisWb.some(x => x.sessionId === p.sessionId));
+
+        if (stackEl && countEl) {
+          const maxShow = 4;
+          const visible = inThisWb.slice(0, maxShow);
+          const extra = Math.max(0, inThisWb.length - maxShow);
+          stackEl.innerHTML = visible.map(p => renderPresenceAvatarCircle(p, 'w-6 h-6 sm:w-7 sm:h-7 text-[11px] sm:text-xs')).join('') +
+            (extra > 0 ? `<span class="inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 border-white bg-gray-700 text-white text-[10px] font-bold">+${extra}</span>` : '');
+          countEl.textContent = inThisWb.length > 1 ? `${inThisWb.length} aktif` : `${myProfile.deviceCode}`;
+        }
+
+        if (popCountEl) {
+          popCountEl.textContent = `${inThisWb.length} aktif`;
+        }
+
+        if (popListEl && popoverOpen) {
+          const renderPeerRow = (p, showDocName = false) => {
+            const isMe = p.sessionId === mySessionId;
+            const sameTab = sh && p.sheetId && p.sheetId === sh.id;
+            return `
+              <div class="px-3.5 py-2.5 flex items-center gap-2.5 ${isMe ? 'bg-blue-50/40' : 'hover:bg-gray-50'} transition">
+                <div class="relative shrink-0">
+                  ${renderPresenceAvatarCircle(p, 'w-8 h-8 text-sm')}
+                  <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-bold text-gray-900 truncate">${escapeHtml(p.displayName)}</span>
+                    ${isMe ? '<span class="px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-blue-100 text-sheets-blue">Anda</span>' : ''}
+                    <span class="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold border" style="background:${escapeHtml(p.lightColor || '#f3f4f6')}; color:${escapeHtml(p.textColor || '#374151')}; border-color:${escapeHtml(p.color || '#d1d5db')}40;">${escapeHtml(p.deviceCode)}</span>
+                  </div>
+                  <div class="text-[10.5px] text-gray-500 mt-0.5 flex flex-wrap items-center gap-1">
+                    <span>${escapeHtml(p.osBrowser || p.deviceType || 'Device')}</span>
+                    ${showDocName && p.workbookName ? `<span>• <b>${escapeHtml(p.workbookName)}</b></span>` : ''}
+                    ${p.sheetName ? `<span>• Tab <b class="${sameTab ? 'text-sheets-greenDark' : 'text-gray-700'}">${escapeHtml(p.sheetName)}</b></span>` : ''}
+                    ${p.activeCellRef && !showDocName ? `<span class="font-mono text-[10px] px-1 rounded bg-gray-100 text-gray-600">${escapeHtml(p.activeCellRef)}</span>` : ''}
+                    ${!isMe ? `<span>• ${formatAgoShort(p.lastSeen)}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          };
+
+          let html = inThisWb.map(p => renderPeerRow(p, false)).join('');
+          if (othersElsewhere.length > 0) {
+            html += `<div class="px-3.5 py-1.5 bg-gray-50 text-[10.5px] font-bold text-gray-500 uppercase tracking-wider">Online di Halaman Lain (${othersElsewhere.length})</div>`;
+            html += othersElsewhere.map(p => renderPeerRow(p, true)).join('');
+          }
+          popListEl.innerHTML = html;
+        }
+
+        if (popFooterEl && popoverOpen) {
+          popFooterEl.innerHTML = `
+            <span class="text-gray-500 truncate">Kode Anda: <b class="font-mono text-gray-800">${escapeHtml(myProfile.deviceCode)}</b></span>
+            <button onclick="togglePresencePopover(null, false); openPresenceProfileModal();" class="text-sheets-blue font-semibold hover:underline shrink-0">Ubah Profil</button>
+          `;
+        }
+
+        // Perbarui badge kolaborator di daftar dokumen Beranda bila sedang di Beranda
+        if (ui.currentView === 'home') {
+          decorateHomeDocumentsWithPresence(allActive);
+        }
+      }
+
+      function decorateHomeDocumentsWithPresence(allActive) {
+        const container = document.getElementById('home-documents-container');
+        if (!container) return;
+
+        // Kelompokkan perangkat aktif per workbookId
+        const byWb = new Map();
+        allActive.forEach(p => {
+          if (p.view === 'editor' && p.workbookId) {
+            if (!byWb.has(p.workbookId)) byWb.set(p.workbookId, []);
+            byWb.get(p.workbookId).push(p);
+          }
+        });
+
+        // Hapus badge lama sebelum memasang ulang agar tidak duplikat
+        container.querySelectorAll('.home-wb-presence-badge').forEach(el => el.remove());
+
+        if (byWb.size === 0) return;
+
+        container.querySelectorAll('[onclick*="openWorkbook(\'"], [onclick*="toggleWorkbookSelect"]').forEach(card => {
+          const oc = card.getAttribute('onclick') || '';
+          const m = oc.match(/(?:openWorkbook|toggleWorkbookSelect)\([^']*'([^']+)'/);
+          if (!m) return;
+          const wbId = m[1];
+          const peers = byWb.get(wbId);
+          if (!peers || peers.length === 0) return;
+
+          const badge = document.createElement('span');
+          badge.className = 'home-wb-presence-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 shrink-0 ml-1';
+          badge.title = peers.map(p => `${p.displayName} (${p.deviceCode})`).join(', ');
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>${peers.slice(0, 2).map(p => escapeHtml(p.icon)).join('')} ${peers.length} aktif</span>`;
+
+          const titleRow = card.querySelector('.flex.items-center.gap-1\\.5') || card.querySelector('.text-sm.font-semibold');
+          if (titleRow && titleRow.parentElement) {
+            if (titleRow.classList.contains('flex')) titleRow.appendChild(badge);
+            else titleRow.parentElement.appendChild(badge);
+          }
+        });
+      }
+
+      async function pushMyPresence(force = false) {
+        const rec = getMyPresenceRecord();
+        peersMap.set(mySessionId, rec);
+
+        // Broadcast lokal antar tab browser (instan bahkan saat offline)
+        if (localChannel) {
+          try { localChannel.postMessage({ type: 'heartbeat', record: rec }); } catch (e) {}
+        }
+
+        renderEditorPresenceUI();
+
+        if (!isCloudEnabled()) return;
+        const sig = `${rec.view}|${rec.workbookId}|${rec.sheetId}|${rec.activeCellRef}|${rec.displayName}|${rec.icon}|${rec.color}`;
+        const now = Date.now();
+        if (!force && sig === lastPushPayloadSig && (now - lastPushAt) < 9000) return;
+        lastPushPayloadSig = sig;
+        lastPushAt = now;
+
+        try {
+          await fetch(`${getPresenceBaseUrl()}/${encodeURIComponent(mySessionId)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(rec)
+          });
+        } catch (e) {}
+      }
+
+      function removeMyPresenceOnExit() {
+        if (localChannel) {
+          try { localChannel.postMessage({ type: 'leave', sessionId: mySessionId }); } catch (e) {}
+        }
+        if (!isCloudEnabled()) return;
+        try {
+          fetch(`${getPresenceBaseUrl()}/${encodeURIComponent(mySessionId)}.json`, {
+            method: 'DELETE',
+            keepalive: true
+          }).catch(() => {});
+        } catch (e) {}
+      }
+
+      function applyPresenceSnapshot(obj) {
+        const now = Date.now();
+        // Pertahankan sesi dari BroadcastChannel lokal yang masih segar
+        const freshRemoteIds = new Set([mySessionId]);
+        if (obj && typeof obj === 'object') {
+          Object.entries(obj).forEach(([sid, rec]) => {
+            if (!rec || typeof rec !== 'object' || !rec.deviceCode) return;
+            if (sid === mySessionId) return;
+            if (now - (rec.lastSeen || 0) <= STALE_TIMEOUT_MS) {
+              peersMap.set(sid, rec);
+              freshRemoteIds.add(sid);
+            }
+          });
+        }
+        peersMap.forEach((rec, sid) => {
+          if (!freshRemoteIds.has(sid) && now - (rec.lastSeen || 0) > STALE_TIMEOUT_MS) {
+            peersMap.delete(sid);
+          }
+        });
+        renderEditorPresenceUI();
+      }
+
+      async function fetchPresenceOnce() {
+        if (!isCloudEnabled()) {
+          renderEditorPresenceUI();
+          return;
+        }
+        try {
+          const res = await fetch(`${getPresenceBaseUrl()}.json?_t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            applyPresenceSnapshot(data);
+          }
+        } catch (e) {}
+      }
+
+      function startPresenceStream() {
+        if (!isCloudEnabled()) return;
+        if (presenceEventSource) {
+          try { presenceEventSource.close(); } catch (e) {}
+          presenceEventSource = null;
+        }
+        try {
+          presenceEventSource = new EventSource(`${getPresenceBaseUrl()}.json`);
+          const onRemoteEvent = (ev) => {
+            try {
+              const payload = JSON.parse(ev.data);
+              if (!payload) return;
+              const path = payload.path || '/';
+              const data = payload.data;
+              if (path === '/') {
+                applyPresenceSnapshot(data);
+              } else {
+                const sid = path.replace(/^\/+/, '').split('/')[0];
+                if (!sid || sid === mySessionId) return;
+                if (data === null) {
+                  peersMap.delete(sid);
+                } else if (typeof data === 'object' && data.deviceCode) {
+                  peersMap.set(sid, data);
+                }
+                renderEditorPresenceUI();
+              }
+            } catch (err) {}
+          };
+          presenceEventSource.addEventListener('put', onRemoteEvent);
+          presenceEventSource.addEventListener('patch', onRemoteEvent);
+        } catch (e) {}
+      }
+
+      // BroadcastChannel untuk deteksi instan multi-tab pada device yang sama / mode lokal
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          localChannel = new BroadcastChannel('ridusheets_presence_local_v1');
+          localChannel.onmessage = (ev) => {
+            const msg = ev.data;
+            if (!msg) return;
+            if (msg.type === 'heartbeat' && msg.record && msg.record.sessionId !== mySessionId) {
+              peersMap.set(msg.record.sessionId, msg.record);
+              renderEditorPresenceUI();
+            } else if (msg.type === 'leave' && msg.sessionId && msg.sessionId !== mySessionId) {
+              peersMap.delete(msg.sessionId);
+              renderEditorPresenceUI();
+            } else if (msg.type === 'ping') {
+              try { localChannel.postMessage({ type: 'heartbeat', record: getMyPresenceRecord() }); } catch (e) {}
+            }
+          };
+          localChannel.postMessage({ type: 'ping' });
+        } catch (e) {}
+      }
+
+      // Popover toggle & outside-click close
+      window.togglePresencePopover = function (e, forceState) {
+        if (e) e.stopPropagation();
+        const pop = document.getElementById('presence-popover');
+        if (!pop) return;
+        popoverOpen = typeof forceState === 'boolean' ? forceState : !popoverOpen;
+        pop.classList.toggle('hidden', !popoverOpen);
+        if (popoverOpen) {
+          fetchPresenceOnce();
+          renderEditorPresenceUI();
+        }
+      };
+
+      document.addEventListener('click', (e) => {
+        if (!popoverOpen) return;
+        if (!e.target.closest('#presence-editor-wrap')) {
+          togglePresencePopover(null, false);
+        }
+      });
+
+      // Modal Direktori Perangkat Online (dari Beranda)
+      window.openPresenceDirectoryModal = function () {
+        const allActive = pruneAndGetActivePeers();
+        fetchPresenceOnce();
+
+        const rowsHtml = allActive.map(p => {
+          const isMe = p.sessionId === mySessionId;
+          const locLabel = p.view === 'editor' && p.workbookName
+            ? `Membuka <b>${escapeHtml(p.workbookName)}</b>${p.sheetName ? ` → ${escapeHtml(p.sheetName)}` : ''}`
+            : (p.view === 'database' ? 'Membuka Database Master'
+              : p.view === 'fairness' ? 'Membuka Pemerataan Tugas'
+              : p.view === 'stats' ? 'Membuka Statistik Bulanan'
+              : 'Di Halaman Beranda');
+
+          return `
+            <div class="p-3 rounded-xl border ${isMe ? 'border-blue-200 bg-blue-50/40' : 'border-gray-200 bg-white'} flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="relative shrink-0">
+                  ${renderPresenceAvatarCircle(p, 'w-9 h-9 text-base')}
+                  <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-bold text-gray-900">${escapeHtml(p.displayName)}</span>
+                    ${isMe ? '<span class="px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-blue-100 text-sheets-blue">Anda</span>' : ''}
+                    <span class="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold border" style="background:${escapeHtml(p.lightColor || '#f3f4f6')}; color:${escapeHtml(p.textColor || '#374151')}; border-color:${escapeHtml(p.color || '#d1d5db')}40;">${escapeHtml(p.deviceCode)}</span>
+                  </div>
+                  <div class="text-[11px] text-gray-600 mt-0.5 truncate">${locLabel}</div>
+                  <div class="text-[10px] text-gray-400">${escapeHtml(p.osBrowser || p.deviceType || '')}${!isMe ? ` • ${formatAgoShort(p.lastSeen)}` : ''}</div>
+                </div>
+              </div>
+              ${(!isMe && p.view === 'editor' && p.workbookId)
+                ? `<button onclick="closeModal(); openWorkbook('${escapeHtml(p.workbookId)}', '${escapeHtml(p.sheetId || '')}');" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sheets-greenLight text-sheets-greenDark hover:bg-green-200/70 shrink-0">Gabung</button>`
+                : (isMe ? `<button onclick="openPresenceProfileModal()" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 text-gray-700 hover:border-sheets-blue hover:text-sheets-blue shrink-0">Edit</button>` : '')}
+            </div>
+          `;
+        }).join('');
+
+        openModal(
+          `Perangkat Online di Workspace (${allActive.length})`,
+          `
+            <div class="space-y-3">
+              <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11.5px] text-emerald-900 flex items-center justify-between gap-2">
+                <span>Kode Perangkat Anda: <b class="font-mono">${escapeHtml(myProfile.deviceCode)}</b></span>
+                <span class="text-[10.5px] font-semibold text-emerald-700">${isCloudEnabled() ? '● Real-Time Cloud' : '● Lokal'}</span>
+              </div>
+              <div class="space-y-2 max-h-80 overflow-y-auto">${rowsHtml}</div>
+            </div>
+          `,
+          `
+            <button onclick="openPresenceProfileModal()" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-50 text-sheets-blue hover:bg-blue-100">Ubah Profil Saya</button>
+            <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white">Tutup</button>
+          `
+        );
+      };
+
+      // Modal Ubah Profil Perangkat Sendiri
+      window.openPresenceProfileModal = function () {
+        const colorSwatches = AVATAR_PALETTE.map((c, idx) => `
+          <button type="button" onclick="selectPresenceColor(${idx})" data-pcolor-idx="${idx}"
+            class="w-7 h-7 rounded-full border-2 transition ${c.bg === myProfile.color ? 'border-gray-900 scale-110' : 'border-white'}"
+            style="background:${c.bg};" title="Pilih warna"></button>
+        `).join('');
+
+        const iconButtons = AVATAR_CREATURES.map((cr, idx) => `
+          <button type="button" onclick="selectPresenceIcon(${idx})" data-picon-idx="${idx}"
+            class="w-8 h-8 rounded-lg border text-base flex items-center justify-center transition ${cr.icon === myProfile.icon ? 'border-sheets-blue bg-blue-50 scale-105' : 'border-gray-200 hover:bg-gray-50'}"
+            title="${escapeHtml(cr.name)}">${cr.icon}</button>
+        `).join('');
+
+        window._draftPresenceColorIdx = Math.max(0, AVATAR_PALETTE.findIndex(c => c.bg === myProfile.color));
+        window._draftPresenceIconIdx = Math.max(0, AVATAR_CREATURES.findIndex(c => c.icon === myProfile.icon));
+
+        openModal(
+          'Profil Perangkat Anda',
+          `
+            <div class="space-y-4 text-xs">
+              <div class="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center gap-3">
+                <div id="draft-presence-preview" class="w-11 h-11 rounded-full flex items-center justify-center text-xl text-white shadow" style="background:${escapeHtml(myProfile.color)};">${escapeHtml(myProfile.icon)}</div>
+                <div class="min-w-0">
+                  <div class="font-bold text-gray-900 text-sm" id="draft-presence-name-preview">${escapeHtml(myProfile.customName || myProfile.displayName)}</div>
+                  <div class="text-[11px] text-gray-500">Kode Device Unik: <b class="font-mono text-gray-800">${escapeHtml(myProfile.deviceCode)}</b> • ${escapeHtml(myProfile.osBrowser)}</div>
+                </div>
+              </div>
+
+              <div>
+                <label class="block font-semibold text-gray-700 mb-1">Nama Tampilan (Opsional)</label>
+                <input id="presence-custom-name-input" type="text" maxlength="28" value="${escapeHtml(myProfile.customName || '')}"
+                  oninput="document.getElementById('draft-presence-name-preview').textContent = this.value.trim() || '${escapeHtml(myProfile.displayName)}';"
+                  placeholder="Misal: Komang / Staf Pers 1 (kosongkan untuk nama anonim)"
+                  class="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg outline-none focus:border-sheets-blue" />
+              </div>
+
+              <div>
+                <label class="block font-semibold text-gray-700 mb-1.5">Pilih Warna Avatar</label>
+                <div class="flex flex-wrap gap-2">${colorSwatches}</div>
+              </div>
+
+              <div>
+                <label class="block font-semibold text-gray-700 mb-1.5">Pilih Ikon Profil</label>
+                <div class="grid grid-cols-8 gap-1.5">${iconButtons}</div>
+              </div>
+            </div>
+          `,
+          `
+            <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Batal</button>
+            <button onclick="savePresenceProfileModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sheets-green text-white hover:bg-sheets-greenDark">Simpan Profil</button>
+          `
+        );
+      };
+
+      window.selectPresenceColor = function (idx) {
+        const pal = AVATAR_PALETTE[idx];
+        if (!pal) return;
+        window._draftPresenceColorIdx = idx;
+        const prev = document.getElementById('draft-presence-preview');
+        if (prev) prev.style.background = pal.bg;
+        document.querySelectorAll('[data-pcolor-idx]').forEach(el => {
+          const active = Number(el.getAttribute('data-pcolor-idx')) === idx;
+          el.classList.toggle('border-gray-900', active);
+          el.classList.toggle('scale-110', active);
+          el.classList.toggle('border-white', !active);
+        });
+      };
+
+      window.selectPresenceIcon = function (idx) {
+        const cr = AVATAR_CREATURES[idx];
+        if (!cr) return;
+        window._draftPresenceIconIdx = idx;
+        const prev = document.getElementById('draft-presence-preview');
+        if (prev) prev.textContent = cr.icon;
+        document.querySelectorAll('[data-picon-idx]').forEach(el => {
+          const active = Number(el.getAttribute('data-picon-idx')) === idx;
+          el.classList.toggle('border-sheets-blue', active);
+          el.classList.toggle('bg-blue-50', active);
+          el.classList.toggle('border-gray-200', !active);
+        });
+      };
+
+      window.savePresenceProfileModal = function () {
+        const customInput = document.getElementById('presence-custom-name-input');
+        const pal = AVATAR_PALETTE[window._draftPresenceColorIdx] || AVATAR_PALETTE[0];
+        const cr = AVATAR_CREATURES[window._draftPresenceIconIdx] || AVATAR_CREATURES[0];
+
+        myProfile.customName = customInput ? customInput.value.trim() : '';
+        myProfile.displayName = cr.name;
+        myProfile.icon = cr.icon;
+        myProfile.color = pal.bg;
+        myProfile.lightColor = pal.light;
+        myProfile.textColor = pal.text;
+
+        try { localStorage.setItem(DEVICE_PROFILE_KEY, JSON.stringify(myProfile)); } catch (e) {}
+        closeModal();
+        pushMyPresence(true);
+        showToast(`Profil perangkat (${myProfile.deviceCode}) diperbarui!`, 'success');
+      };
+
+      // Hook non-destruktif ke fungsi navigasi & fokus sel agar status real-time langsung berubah
+      function wrapFnAfter(fnName, afterFn) {
+        const orig = window[fnName];
+        if (typeof orig !== 'function') return;
+        window[fnName] = function (...args) {
+          const res = orig.apply(this, args);
+          try { afterFn(...args); } catch (e) {}
+          return res;
+        };
+      }
+
+      wrapFnAfter('goToHome', () => { togglePresencePopover(null, false); pushMyPresence(true); });
+      wrapFnAfter('openWorkbook', () => { togglePresencePopover(null, false); pushMyPresence(true); });
+      wrapFnAfter('switchSheet', () => pushMyPresence(true));
+      wrapFnAfter('openDatabaseView', () => pushMyPresence(true));
+      wrapFnAfter('openFairnessView', () => pushMyPresence(true));
+      wrapFnAfter('openStatsView', () => pushMyPresence(true));
+      wrapFnAfter('renderHomeView', () => decorateHomeDocumentsWithPresence(pruneAndGetActivePeers()));
+      wrapFnAfter('handleCellFocus', () => pushMyPresence(false));
+
+      // Jalankan heartbeat & listener presence
+      window.addEventListener('DOMContentLoaded', () => {
+        pushMyPresence(true);
+        fetchPresenceOnce();
+        startPresenceStream();
+        heartbeatTimer = setInterval(() => pushMyPresence(true), HEARTBEAT_MS);
+        pollTimer = setInterval(() => fetchPresenceOnce(), POLL_FALLBACK_MS);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          pushMyPresence(true);
+          fetchPresenceOnce();
+        }
+      });
+
+      window.addEventListener('beforeunload', removeMyPresenceOnExit);
+      window.addEventListener('pagehide', removeMyPresenceOnExit);
+
+      // Expose helper untuk simulasi tour
+      window.__riduMyDeviceProfile = myProfile;
+    })();
+
+
+    /* =========================================================================
+       PART 2: MENU PETUNJUK PENGGUNAAN & SIMULASI POP-OUT FITUR (SPOTLIGHT TOUR)
+       ========================================================================= */
+    (function initRiduInteractiveTour() {
+      const TOUR_SEEN_KEY = 'ridusheets_tour_seen_v1';
+
+      const tourState = {
+        active: false,
+        mode: 'full',
+        steps: [],
+        index: 0,
+        demoWorkbookId: null,
+        prevView: 'home',
+        prevWorkbookId: null,
+        prevSheetId: null,
+        openedDesktopRightPane: false
+      };
+
+      function ensureEditorOpenForTour() {
+        if (appData.workbooks.length > 0) {
+          const wb = getActiveWorkbook() || appData.workbooks[0];
+          if (ui.currentView !== 'editor' || ui.activeWorkbookId !== wb.id) {
+            ui.activeWorkbookId = wb.id;
+            ui.activeSheetId = wb.sheets[0]?.id || null;
+            ui.activeSectionId = wb.sheets[0]?.sections[0]?.id || null;
+            ui.currentView = 'editor';
+            hideAllMainViews();
+            const ed = document.getElementById('editor-view');
+            ed.classList.remove('hidden');
+            ed.classList.add('flex');
+            populateFilterDropdowns();
+            renderEditorAll();
+          }
+          return;
+        }
+
+        // Sandbox dokumen sementara di RAM (tidak menyentuh localStorage atau Cloud)
+        if (!tourState.demoWorkbookId) {
+          const demoId = uid('wb_demo');
+          const cols = createDefaultColumns();
+          const dummy = { columns: cols };
+          const sampleRow1 = createEmptyRowObject(dummy);
+          sampleRow1.cells[cols[0].id] = 'CONTOH KADET SIMULASI';
+          sampleRow1.cells[cols[1].id] = '320240001';
+          sampleRow1.cells[cols[2].id] = 'INFORMATIKA';
+          sampleRow1.cells[cols[3].id] = 'SERSAN KADET';
+          sampleRow1.cells[cols[4].id] = 'L';
+          sampleRow1.cells[cols[5].id] = 'MC';
+
+          const demoWb = {
+            id: demoId,
+            name: '[SIMULASI] PERS UPACARA CONTOH',
+            owner: 'me',
+            updatedAt: Date.now(),
+            eventDate: new Date().toISOString().slice(0, 10),
+            _isTourDemo: true,
+            sheets: [{
+              id: uid('sh_demo'),
+              tabName: 'UPACARA',
+              eventDate: new Date().toISOString().slice(0, 10),
+              columns: cols,
+              sections: [{
+                id: uid('sec_demo'),
+                title: 'PERANGKAT',
+                rows: [sampleRow1, createEmptyRowObject(dummy)]
+              }]
+            }]
+          };
+          appData.workbooks.unshift(demoWb);
+          tourState.demoWorkbookId = demoId;
+        }
+
+        const demoWb = appData.workbooks.find(w => w.id === tourState.demoWorkbookId);
+        if (demoWb) {
+          ui.activeWorkbookId = demoWb.id;
+          ui.activeSheetId = demoWb.sheets[0].id;
+          ui.activeSectionId = demoWb.sheets[0].sections[0].id;
+          ui.currentView = 'editor';
+          hideAllMainViews();
+          const ed = document.getElementById('editor-view');
+          ed.classList.remove('hidden');
+          ed.classList.add('flex');
+          populateFilterDropdowns();
+          renderEditorAll();
+        }
+      }
+
+      function showEditorPanelForTour(side) {
+        ensureEditorOpenForTour();
+        if (window.innerWidth < 768) {
+          if (typeof setMobileTab === 'function') setMobileTab(side);
+        } else if (side === 'right' && !ui.rightPaneVisibleDesktop && typeof toggleRightPaneDesktop === 'function') {
+          toggleRightPaneDesktop();
+          tourState.openedDesktopRightPane = true;
+        }
+      }
+
+      const myCodePreview = (window.__riduMyDeviceProfile && window.__riduMyDeviceProfile.deviceCode) || 'PC-7K4M';
+
+      const WELCOME_STEP = {
+        module: 'SELAMAT DATANG',
+        selector: null,
+        title: 'Selamat Datang di RIDUSheets 👋',
+        desc: 'Aplikasi pendataan personalia UNHAN RI. Yuk ikuti simulasi singkat tiap fitur dengan sorotan interaktif agar langsung mahir menggunakannya!',
+        simHtml: `
+          <div class="space-y-1.5 text-[11px]">
+            <div class="flex items-center gap-2"><span class="text-sheets-green font-bold">✓</span><span>Auto-Fill nama/NIM, Drag-Select & ✨ RIDU Intelligence</span></div>
+            <div class="flex items-center gap-2"><span class="text-sheets-green font-bold">✓</span><span>Pendeteksi kolaborator online real-time dengan kode device unik</span></div>
+            <div class="flex items-center gap-2"><span class="text-sheets-green font-bold">✓</span><span>Export (.xlsx/.doc) & cek konflik jadwal otomatis</span></div>
+          </div>`,
+        beforeShow: () => { if (ui.currentView !== 'home') goToHome(); }
+      };
+
+      const TOUR_CATALOG = {
+        beranda: [
+          {
+            module: 'BERANDA',
+            selector: '#home-search-input',
+            title: 'Pencarian Cepat Dokumen & Tab',
+            desc: 'Ketik nama kegiatan, judul dokumen, atau nama tab di sini untuk langsung menyaring daftar dokumen Anda.',
+            beforeShow: () => { if (ui.currentView !== 'home') goToHome(); }
+          },
+          {
+            module: 'BERANDA',
+            selector: '#home-view [onclick*="openCreateWorkbookModal"]',
+            title: 'Buat Dokumen Spreadsheet Baru',
+            desc: 'Klik kartu ini untuk membuat dokumen pendataan baru lengkap dengan judul, tanggal kegiatan, banyak tab, dan Sub awal sekaligus.',
+            beforeShow: () => { if (ui.currentView !== 'home') goToHome(); }
+          },
+          {
+            module: 'BERANDA',
+            selector: '#home-view [onclick*="openDatabaseView"]',
+            title: 'Database Pers UNHAN RI',
+            desc: 'Seluruh data personel terpusat dalam 1 file master. Perubahan di sini otomatis tersinkron ke semua dokumen.',
+            beforeShow: () => { if (ui.currentView !== 'home') goToHome(); }
+          },
+          {
+            module: 'BERANDA',
+            selector: '#home-view [onclick*="openFairnessView"]',
+            title: 'Pemerataan Tugas & Cek Bentrok',
+            desc: 'Pantau kadet yang belum pernah bertugas (0x) atau sudah sering bertugas, sekaligus mendeteksi bentrok tanggal lintas dokumen.',
+            beforeShow: () => { if (ui.currentView !== 'home') goToHome(); }
+          },
+          {
+            module: 'BERANDA',
+            selector: '#home-view [onclick*="openStatsView"]',
+            title: 'Statistik Penugasan Bulanan',
+            desc: 'Lihat grafik rekap penugasan per bulan berdasarkan Prodi, Cohort, Pangkat, dan komposisi Jenis Kelamin secara otomatis.',
+            beforeShow: () => { if (ui.currentView !== 'home') goToHome(); }
+          },
+          {
+            module: 'BERANDA',
+            selector: '#home-documents-container',
+            title: 'Daftar Dokumen & Hapus Banyak',
+            desc: 'Klik baris dokumen untuk membuka editor, klik titik tiga (⋮) untuk duplikat/export, atau aktifkan tombol Select untuk menghapus beberapa dokumen sekaligus.',
+            beforeShow: () => { if (ui.currentView !== 'home') goToHome(); }
+          }
+        ],
+
+        editor_tabel: [
+          {
+            module: 'EDITOR TABEL',
+            selector: '#workbook-name-input',
+            title: 'Judul Dokumen & Tanggal Kegiatan',
+            desc: 'Klik judul untuk mengganti nama dokumen secara langsung. Atur tanggal di sebelahnya agar sistem otomatis memperingatkan jika ada personel bentrok jadwal di tanggal yang sama.',
+            beforeShow: () => showEditorPanelForTour('left')
+          },
+          {
+            module: 'EDITOR TABEL',
+            selector: '#editor-toolbar-wrap',
+            title: 'Toolbar Pengelolaan Tabel & Sub',
+            desc: 'Gunakan Undo/Redo, tambah Sub baru (misal PERANGKAT, KORSIK), tambah Baris/Kolom, mode KAPITAL, rapikan baris kosong, hingga Salin/Tempel baris antar tab.',
+            simHtml: `
+              <div class="flex items-center justify-between gap-2 text-[10.5px]">
+                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold shrink-0">+ Sub</span>
+                <span class="text-gray-600">Kolom <b>NO</b> mengulang dari 1 per Sub, sedangkan <b>NO URUT</b> terus berlanjut otomatis!</span>
+              </div>`,
+            beforeShow: () => showEditorPanelForTour('left')
+          },
+          {
+            module: 'EDITOR TABEL',
+            selector: '#sheet-scroll-container',
+            title: 'Auto-Fill Cerdas Saat Mengetik',
+            desc: 'Cukup ketik sebagian nama atau NIM di kolom NAMA, lalu klik saran yang muncul — NIM, Prodi, Pangkat, dan Jenis Kelamin langsung terisi otomatis.',
+            simHtml: `
+              <div class="space-y-1.5">
+                <div class="text-[10px] font-bold text-sheets-blue uppercase">Simulasi Ketik → Auto-Fill:</div>
+                <div class="bg-white border border-blue-200 rounded-lg px-2 py-1 flex items-center gap-2">
+                  <span class="text-gray-400 text-[10px]">Ketik:</span>
+                  <span class="font-mono font-semibold text-gray-800 sim-typing-bar">Richard Arhieadhie</span>
+                </div>
+                <div class="bg-blue-50 border border-blue-200 rounded-lg px-2 py-1 text-[10px] flex items-center justify-between">
+                  <span><b>RICHARD ARHIEADHIE</b> • INFORMATIKA • CO 4</span>
+                  <span class="px-1.5 py-0.5 rounded bg-sheets-green text-white font-bold">Klik Isi</span>
+                </div>
+              </div>`,
+            beforeShow: () => showEditorPanelForTour('left')
+          },
+          {
+            module: 'EDITOR TABEL',
+            selector: '#editor-tabs-footer',
+            title: 'Multi-Tab dalam Satu Dokumen',
+            desc: 'Klik tombol (+) di pojok kiri bawah untuk menambahkan tab kegiatan lain dalam satu file dokumen yang sama (misal GLADI, HARI-H, CADANGAN).',
+            beforeShow: () => showEditorPanelForTour('left')
+          }
+        ],
+
+        presence: [
+          {
+            module: 'KOLABORASI LIVE',
+            selector: '#presence-editor-bar',
+            title: 'Deteksi Perangkat Bergabung di Sheet',
+            desc: 'Layaknya Google Sheets, setiap perangkat yang membuka dokumen ini langsung muncul sebagai avatar profil unik lengkap dengan Kode Device-nya. Klik avatar untuk melihat siapa saja yang online & ubah nama profil Anda.',
+            simHtml: `
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center -space-x-1.5">
+                    <span class="w-6 h-6 rounded-full bg-sheets-blue text-white border-2 border-white inline-flex items-center justify-center text-[11px]">🦅</span>
+                    <span class="w-6 h-6 rounded-full bg-sheets-green text-white border-2 border-white inline-flex items-center justify-center text-[11px]">🦊</span>
+                    <span class="w-6 h-6 rounded-full bg-purple-600 text-white border-2 border-white inline-flex items-center justify-center text-[11px]">🐼</span>
+                  </div>
+                  <span class="text-[10px] font-bold text-emerald-700">● 3 perangkat aktif</span>
+                </div>
+                <div class="text-[10px] text-gray-600">Kode Anda: <b class="font-mono text-gray-800">${escapeHtml(myCodePreview)}</b> — otomatis unik per HP/PC.</div>
+              </div>`,
+            beforeShow: () => showEditorPanelForTour('left')
+          }
+        ],
+
+        editor_db: [
+          {
+            module: 'PANEL DATABASE',
+            selector: '#right-pane',
+            title: 'Panel Database, Filter & Drag-to-Select',
+            desc: 'Cari personel berdasarkan Prodi, Cohort, Jenis Kelamin, atau urutkan dari tugas tersedikit (Pemerataan). Klik (+) untuk masukkan 1 orang, atau TAHAN & TARIK KE BAWAH untuk memilih banyak personel sekaligus!',
+            simHtml: `
+              <div class="flex items-center gap-3">
+                <div class="relative w-8 h-14 rounded-lg bg-blue-50 border border-blue-200 flex justify-center pt-1.5 shrink-0">
+                  <div class="w-4 h-4 rounded-full bg-sheets-blue/90 shadow sim-drag-dot"></div>
+                </div>
+                <div class="space-y-0.5 text-[10.5px]">
+                  <div class="font-bold text-gray-800">Gestur Tahan & Tarik (Drag-Select)</div>
+                  <div class="text-gray-600">Tahan 1 kartu personel lalu geser ke bawah → centang banyak kadet → klik <b>Masukkan ke Sub</b>.</div>
+                </div>
+              </div>`,
+            beforeShow: () => showEditorPanelForTour('right')
+          }
+        ],
+
+        ridu_ai: [
+          {
+            module: 'RIDU INTELLIGENCE',
+            selector: '#editor-view [onclick="openAiInputModal()"]',
+            title: '✨ RIDU Intelligence (Input & Perintah AI)',
+            desc: 'Paste langsung daftar nama dari Pesan (meski bercampur kode, atau sedikit typo), atau tulis perintah bebas untuk membuat Sub, membagi rata personel, memindahkan baris, hingga mengurutkan tabel.',
+            simHtml: `
+              <div class="space-y-1 text-[10.5px]">
+                <div class="font-bold text-indigo-700">Contoh Perintah Bebas:</div>
+                <div class="bg-white border border-gray-200 rounded-md px-2 py-1 font-mono text-[10px] text-gray-700">
+                  "buat sub korsik, masukkan 5 perempuan prodi informatika yang belum pernah tugas"
+                </div>
+                <div class="bg-white border border-gray-200 rounded-md px-2 py-1 font-mono text-[10px] text-gray-700">
+                  "list kadet karate: 1. SK IF Komang 2. SK E Rainha"
+                </div>
+              </div>`,
+            beforeShow: () => showEditorPanelForTour('left')
+          }
+        ],
+
+        import_export: [
+          {
+            module: 'IMPORT & EXPORT',
+            selector: '#import-sheet-btn',
+            title: 'Import Excel / CSV Otomatis Pilah Kolom',
+            desc: 'Upload file Excel (.xlsx), CSV, PDF, atau Word (.docx) yang sudah ada. Sistem otomatis mengenali Sub dan memilah kolom NAMA, NIM, PRODI, PANGKAT, JENIS KELAMIN, serta melengkapi kolom kosong dari Database.',
+            beforeShow: () => showEditorPanelForTour('left')
+          },
+          {
+            module: 'IMPORT & EXPORT',
+            selector: '#export-menu-btn',
+            title: 'Export & Salin G-Sheets',
+            desc: 'Unduh tab ini atau seluruh dokumen ke Excel (.xlsx)  siap cetak, format Word/Docs (.doc), atau salin langsung ke clipboard untuk di-paste ke Google Sheets dengan format tabel utuh.',
+            beforeShow: () => showEditorPanelForTour('left')
+          }
+        ],
+
+        master_analisis: [
+          {
+            module: 'DATABASE MASTER',
+            selector: '#database-view header',
+            title: 'Kelola Database Pers & Sinkronisasi',
+            desc: 'Edit sel atau judul kolom langsung di tabel, tambah kolom label baru (+ Label Kolom), import/export database, serta gunakan tombol Refresh untuk menarik pembaruan Cloud/Server.',
+            beforeShow: () => openDatabaseView()
+          },
+          {
+            module: 'PEMERATAAN TUGAS',
+            selector: '#fv-kpi-cards',
+            title: 'Pantau Pemerataan Beban Penugasan',
+            desc: 'Lihat jumlah kadet yang belum bertugas (0x), urutkan dari tugas tersedikit, klik riwayat kegiatan untuk melompat ke tab terkait, atau export rekap ke Excel.',
+            beforeShow: () => openFairnessView()
+          },
+          {
+            module: 'STATISTIK BULANAN',
+            selector: '#stats-month-input',
+            title: 'Filter Analisis Statistik Bulanan',
+            desc: 'Pilih bulan tertentu atau klik "Semua Bulan" untuk melihat grafik distribusi penugasan berdasarkan Prodi, Cohort, Pangkat, dan Gender.',
+            beforeShow: () => openStatsView()
+          }
+        ]
+      };
+
+      const TOUR_FINAL_HOME_STEP = {
+        module: 'SELESAI',
+        selector: '#btn-home-guide',
+        title: 'Buka Kembali Petunjuk Kapan Saja',
+        desc: 'Jika di kemudian hari Anda lupa cara menggunakan fitur tertentu, cukup klik tombol "Petunjuk" di pojok kanan atas Beranda ini untuk membuka ulang simulasi interaktif!',
+        beforeShow: () => goToHome()
+      };
+
+      window.openGuideHubModal = function () {
+        openModal(
+          '📖 Petunjuk & Simulasi Penggunaan RIDUSheets',
+          `
+            <div class="space-y-4 text-xs text-gray-700">
+              <div class="p-3.5 rounded-xl bg-gradient-to-r from-sheets-greenLight via-emerald-50 to-blue-50 border border-green-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-0.5">
+                  <div class="text-sm font-bold text-sheets-greenDark">Tur Simulasi Interaktif Lengkap</div>
+                  <p class="text-[11.5px] text-gray-600">Panduan langkah demi langkah dengan sorotan pop-out langsung ke tiap tombol & fitur aplikasi.</p>
+                </div>
+                <button onclick="closeModal(); startInteractiveTour('full');" class="px-4 py-2 rounded-full text-xs font-bold bg-sheets-green text-white hover:bg-sheets-greenDark shadow-sm transition shrink-0 whitespace-nowrap">
+                  ▶ Mulai Tur Lengkap
+                </button>
+              </div>
+
+              <div>
+                <div class="text-xs font-bold text-gray-800 mb-2">Atau Pilih Simulasi Fitur Tertentu:</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button onclick="closeModal(); startInteractiveTour('beranda');" class="text-left p-3 rounded-xl border border-gray-200 hover:border-sheets-green hover:bg-sheets-greenLight/30 transition">
+                    <div class="font-bold text-gray-900">1. Navigasi Beranda</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">Cari dokumen, buat spreadsheet baru & hapus banyak</div>
+                  </button>
+
+                  <button onclick="closeModal(); startInteractiveTour('editor_tabel');" class="text-left p-3 rounded-xl border border-gray-200 hover:border-sheets-green hover:bg-sheets-greenLight/30 transition">
+                    <div class="font-bold text-gray-900">2. Tabel, Sub & Auto-Fill</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">Penomoran Sub, ketik nama isi otomatis, multi-tab</div>
+                  </button>
+
+                  <button onclick="closeModal(); startInteractiveTour('presence');" class="text-left p-3 rounded-xl border border-gray-200 hover:border-emerald-500 hover:bg-emerald-50/50 transition">
+                    <div class="font-bold text-emerald-800">3. Kolaborator Online & Device</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">Deteksi siapa saja yang bergabung & profil unik device</div>
+                  </button>
+
+                  <button onclick="closeModal(); startInteractiveTour('editor_db');" class="text-left p-3 rounded-xl border border-gray-200 hover:border-sheets-blue hover:bg-blue-50/50 transition">
+                    <div class="font-bold text-gray-900">4. Database & Drag-Select</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">Filter Prodi/Cohort & tahan-tarik pilih banyak kadet</div>
+                  </button>
+
+                  <button onclick="closeModal(); startInteractiveTour('ridu_ai');" class="text-left p-3 rounded-xl border border-gray-200 hover:border-indigo-400 hover:bg-indigo-50/50 transition">
+                    <div class="font-bold text-indigo-700">5. ✨ RIDU Intelligence</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">Paste list, anti-typo, & perintah tabel otomatis</div>
+                  </button>
+
+                  <button onclick="closeModal(); startInteractiveTour('import_export');" class="text-left p-3 rounded-xl border border-gray-200 hover:border-sheets-green hover:bg-sheets-greenLight/30 transition">
+                    <div class="font-bold text-gray-900">6. Import & Export Rapi</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">Import Excel/CSV/PDF/Word, export .xlsx & .doc</div>
+                  </button>
+
+                  <button onclick="closeModal(); startInteractiveTour('master_analisis');" class="text-left p-3 rounded-xl border border-gray-200 hover:border-purple-400 hover:bg-purple-50/50 transition sm:col-span-2">
+                    <div class="font-bold text-purple-800">7. Database Pers, Pemerataan & Statistik Bulanan</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">Edit Database Pers, cek bentrok jadwal lintas dokumen & grafik bulanan</div>
+                  </button>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-xl bg-gray-50 border border-gray-200 text-[11px] text-gray-600 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span><b>Ctrl + Z</b>: Undo</span>
+                <span><b>Ctrl + Y</b>: Redo</span>
+                <span><b>Enter</b>: Pilih saran / pindah baris</span>
+                <span><b>Tahan & Tarik</b>: Pilih banyak kartu/baris</span>
+              </div>
+            </div>
+          `,
+          `<button onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-200">Tutup</button>`
+        );
+      };
+
+      // Arahkan tombol menu hamburger (openHelpModal) ke Hub Petunjuk yang sama
+      window.openHelpModal = function () {
+        window.openGuideHubModal();
+      };
+
+      window.startInteractiveTour = function (mode = 'full', includeWelcome = false) {
+        closeModal();
+        hideAutocomplete();
+        if (typeof togglePresencePopover === 'function') togglePresencePopover(null, false);
+
+        let steps = [];
+        if (mode === 'full') {
+          if (includeWelcome) steps.push(WELCOME_STEP);
+          steps.push(
+            ...TOUR_CATALOG.beranda,
+            ...TOUR_CATALOG.editor_tabel,
+            ...TOUR_CATALOG.presence,
+            ...TOUR_CATALOG.editor_db,
+            ...TOUR_CATALOG.ridu_ai,
+            ...TOUR_CATALOG.import_export,
+            ...TOUR_CATALOG.master_analisis,
+            TOUR_FINAL_HOME_STEP
+          );
+        } else if (TOUR_CATALOG[mode]) {
+          steps = [...TOUR_CATALOG[mode], TOUR_FINAL_HOME_STEP];
+        } else {
+          steps = [...TOUR_CATALOG.beranda, TOUR_FINAL_HOME_STEP];
+        }
+
+        tourState.active = true;
+        tourState.mode = mode;
+        tourState.steps = steps;
+        tourState.index = 0;
+        tourState.prevView = ui.currentView;
+        tourState.prevWorkbookId = ui.activeWorkbookId;
+        tourState.prevSheetId = ui.activeSheetId;
+        tourState.openedDesktopRightPane = false;
+
+        document.getElementById('tour-root').classList.remove('hidden');
+        renderTourStep();
+      };
+
+      function renderTourStep() {
+        if (!tourState.active) return;
+        const step = tourState.steps[tourState.index];
+        if (!step) {
+          window.endInteractiveTour(true);
+          return;
+        }
+        if (typeof step.beforeShow === 'function') {
+          step.beforeShow();
+        }
+        requestAnimationFrame(() => {
+          setTimeout(() => positionTourElements(step), 75);
+        });
+      }
+
+      function positionTourElements(step) {
+        if (!tourState.active) return;
+        const target = step.selector ? document.querySelector(step.selector) : null;
+        const ring = document.getElementById('tour-spotlight-ring');
+        const centerBg = document.getElementById('tour-backdrop-center');
+        const pop = document.getElementById('tour-popover');
+
+        document.getElementById('tour-module-badge').textContent = step.module || 'PANDUAN';
+        document.getElementById('tour-step-counter').textContent = `Langkah ${tourState.index + 1} / ${tourState.steps.length}`;
+        document.getElementById('tour-title').textContent = step.title;
+        document.getElementById('tour-desc').textContent = step.desc;
+
+        const simBox = document.getElementById('tour-sim-box');
+        if (step.simHtml) {
+          simBox.innerHTML = step.simHtml;
+          simBox.classList.remove('hidden');
+        } else {
+          simBox.innerHTML = '';
+          simBox.classList.add('hidden');
+        }
+
+        const pct = Math.round(((tourState.index + 1) / tourState.steps.length) * 100);
+        document.getElementById('tour-progress-bar').style.width = `${pct}%`;
+
+        const prevBtn = document.getElementById('tour-btn-prev');
+        const nextBtn = document.getElementById('tour-btn-next');
+        prevBtn.disabled = tourState.index === 0;
+        if (tourState.index === 0 && step.selector === null) {
+          nextBtn.textContent = 'Mulai Tur →';
+        } else if (tourState.index === tourState.steps.length - 1) {
+          nextBtn.textContent = 'Selesai ✓';
+        } else {
+          nextBtn.textContent = 'Lanjut →';
+        }
+
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+
+        if (target && target.offsetParent !== null) {
+          centerBg.classList.add('hidden');
+          target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+
+          setTimeout(() => {
+            if (!tourState.active) return;
+            const r = target.getBoundingClientRect();
+            const pad = 6;
+            const top = Math.max(4, r.top - pad);
+            const left = Math.max(4, r.left - pad);
+            const width = Math.min(vw - 8, r.width + pad * 2);
+            const height = Math.min(vh - 8, r.height + pad * 2);
+
+            ring.style.display = 'block';
+            ring.style.top = `${top}px`;
+            ring.style.left = `${left}px`;
+            ring.style.width = `${width}px`;
+            ring.style.height = `${height}px`;
+
+            const popW = pop.offsetWidth || Math.min(380, vw - 20);
+            const popH = pop.offsetHeight || 230;
+            const gap = 14;
+
+            let pTop = top + height + gap;
+            let pLeft = Math.max(10, Math.min(left, vw - popW - 10));
+
+            if (pTop + popH > vh - 10) {
+              if (top - gap - popH >= 10) {
+                pTop = top - gap - popH;
+              } else if (left - gap - popW >= 10) {
+                pLeft = left - gap - popW;
+                pTop = Math.max(12, Math.min(top, vh - popH - 12));
+              } else if (left + width + gap + popW <= vw - 10) {
+                pLeft = left + width + gap;
+                pTop = Math.max(12, Math.min(top, vh - popH - 12));
+              } else {
+                pTop = Math.max(10, vh - popH - 12);
+                pLeft = Math.max(10, Math.round((vw - popW) / 2));
+              }
+            }
+
+            pop.style.top = `${Math.round(pTop)}px`;
+            pop.style.left = `${Math.round(pLeft)}px`;
+          }, 160);
+        } else {
+          // Mode Welcome / Tengah layar (tanpa sorotan elemen spesifik)
+          ring.style.display = 'none';
+          centerBg.classList.remove('hidden');
+          const popW = pop.offsetWidth || Math.min(380, vw - 20);
+          const popH = pop.offsetHeight || 250;
+          pop.style.top = `${Math.max(16, Math.round((vh - popH) / 2))}px`;
+          pop.style.left = `${Math.max(10, Math.round((vw - popW) / 2))}px`;
+        }
+      }
+
+      window.nextTourStep = function () {
+        if (!tourState.active) return;
+        if (tourState.index < tourState.steps.length - 1) {
+          tourState.index++;
+          renderTourStep();
+        } else {
+          window.endInteractiveTour(true);
+        }
+      };
+
+      window.prevTourStep = function () {
+        if (!tourState.active || tourState.index <= 0) return;
+        tourState.index--;
+        renderTourStep();
+      };
+
+      window.endInteractiveTour = function (completed = false) {
+        tourState.active = false;
+        document.getElementById('tour-root').classList.add('hidden');
+        try { localStorage.setItem(TOUR_SEEN_KEY, '1'); } catch (e) {}
+
+        // Hapus workbook simulasi sementara tanpa menyentuh localStorage/Cloud
+        if (tourState.demoWorkbookId) {
+          appData.workbooks = appData.workbooks.filter(w => w.id !== tourState.demoWorkbookId);
+          tourState.demoWorkbookId = null;
+          ui.activeWorkbookId = tourState.prevWorkbookId;
+          ui.activeSheetId = tourState.prevSheetId;
+        }
+
+        if (tourState.openedDesktopRightPane && ui.rightPaneVisibleDesktop && typeof toggleRightPaneDesktop === 'function') {
+          toggleRightPaneDesktop();
+          tourState.openedDesktopRightPane = false;
+        }
+
+        if (completed || tourState.prevView === 'home' || !getActiveWorkbook()) {
+          goToHome();
+        } else if (tourState.prevView === 'editor') {
+          openWorkbook(tourState.prevWorkbookId, tourState.prevSheetId);
+        }
+
+        if (completed) {
+          showToast('Simulasi selesai! Buka lagi kapan saja lewat tombol "Petunjuk" di Beranda.', 'success');
+        }
+      };
+
+      window.addEventListener('resize', () => {
+        if (tourState.active && tourState.steps[tourState.index]) {
+          positionTourElements(tourState.steps[tourState.index]);
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (!tourState.active) return;
+        if (e.key === 'Escape') { e.preventDefault(); window.endInteractiveTour(false); }
+        else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); window.nextTourStep(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); window.prevTourStep(); }
+      });
+
+      // AUTO-MUNCUL SAAT PENGGUNA BARU PERTAMA KALI MEMBUKA APLIKASI
+      window.addEventListener('DOMContentLoaded', () => {
+        let alreadySeen = false;
+        try { alreadySeen = localStorage.getItem(TOUR_SEEN_KEY) === '1'; } catch (e) {}
+        if (!alreadySeen) {
+          setTimeout(() => {
+            const modalOpen = !document.getElementById('modal-backdrop')?.classList.contains('hidden');
+            if (!modalOpen && !tourState.active && ui.currentView === 'home') {
+              window.startInteractiveTour('full', true);
+            }
+          }, 850);
+        }
+      });
+    })();
+
+
+    /* =========================================================================
+       PART 3: MODAL PROFIL DEVELOPER (TEMPLATE FOTO 3)
+       ========================================================================= */
+    (function initDeveloperProfileCard() {
+      function renderDeveloperProfileCard() {
+        const cfg = (typeof DEVELOPER_PROFILE === 'object' && DEVELOPER_PROFILE) ? DEVELOPER_PROFILE : {};
+        const nameEl = document.getElementById('dev-profile-name');
+        const verifiedEl = document.getElementById('dev-profile-verified');
+        const bioEl = document.getElementById('dev-profile-bio');
+        const col1El = document.getElementById('dev-profile-col1');
+        const col2El = document.getElementById('dev-profile-col2');
+        const sepEl = document.getElementById('dev-profile-col-sep');
+        const btnEl = document.getElementById('dev-profile-telegram-btn');
+        const btnTextEl = document.getElementById('dev-profile-btn-text');
+        const imgEl = document.getElementById('dev-profile-photo');
+        const fallbackEl = document.getElementById('dev-profile-fallback');
+        const initialsEl = document.getElementById('dev-profile-initials');
+
+        const devName = cfg.name || 'Ni Komang Pradnya';
+        if (nameEl) nameEl.textContent = devName;
+        if (verifiedEl) verifiedEl.classList.toggle('hidden', cfg.verified === false);
+        if (bioEl) bioEl.textContent = cfg.bio || '';
+
+        const c1 = String(cfg.col1Text || '').trim();
+        const c2 = String(cfg.col2Text || '').trim();
+        if (col1El) {
+          col1El.textContent = c1;
+          col1El.classList.toggle('hidden', !c1);
+        }
+        if (col2El) {
+          col2El.textContent = c2;
+          col2El.classList.toggle('hidden', !c2);
+        }
+        if (sepEl) sepEl.classList.toggle('hidden', !(c1 && c2));
+
+        if (btnEl) {
+          const url = String(cfg.telegramUrl || '').trim();
+          btnEl.href = url || '#';
+          btnEl.onclick = url ? null : (e) => {
+            e.preventDefault();
+            showToast('Link Telegram belum diatur di DEVELOPER_PROFILE', 'info');
+          };
+        }
+        if (btnTextEl) btnTextEl.textContent = cfg.buttonText || 'Telegram';
+
+        if (initialsEl) {
+          const parts = devName.trim().split(/\s+/).filter(Boolean);
+          initialsEl.textContent = parts.length >= 2
+            ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+            : devName.slice(0, 2).toUpperCase();
+        }
+
+        if (imgEl && fallbackEl) {
+          const src = String(cfg.photoUrl || '').trim();
+          if (src) {
+            imgEl.onerror = () => {
+              imgEl.classList.add('hidden');
+              fallbackEl.classList.remove('hidden');
+            };
+            imgEl.onload = () => {
+              imgEl.classList.remove('hidden');
+              fallbackEl.classList.add('hidden');
+            };
+            imgEl.src = src;
+          } else {
+            imgEl.classList.add('hidden');
+            fallbackEl.classList.remove('hidden');
+          }
+        }
+      }
+
+      window.openDeveloperProfileModal = function () {
+        renderDeveloperProfileCard();
+        const backdrop = document.getElementById('dev-profile-backdrop');
+        if (backdrop) backdrop.classList.remove('hidden');
+      };
+
+      window.closeDeveloperProfileModal = function () {
+        const backdrop = document.getElementById('dev-profile-backdrop');
+        if (backdrop) backdrop.classList.add('hidden');
+      };
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          const backdrop = document.getElementById('dev-profile-backdrop');
+          if (backdrop && !backdrop.classList.contains('hidden')) {
+            window.closeDeveloperProfileModal();
+          }
+        }
+      });
+    })();
+  </script>
+
+
+  <!-- ========================================================================
+       RIDUSHEETS NAVIGATION HISTORY (BROWSER BACK/FORWARD)
+       & SESSION + SCROLL POSITION PERSISTENCE ON REFRESH
+       ======================================================================== -->
+  <script>
+    (function initRiduHistoryAndScrollPersistence() {
+      if ('scrollRestoration' in history) {
+        try { history.scrollRestoration = 'manual'; } catch (e) {}
+      }
+
+      const TAB_SESSION_KEY = 'ridusheets_session_tab_v1';
+      const GLOBAL_SESSION_KEY = 'ridusheets_session_last_v1';
+
+      const navCtl = {
+        isApplyingPopState: false,
+        isInitialRestore: false,
+        suppressPopCount: 0,
+        saveTimer: null,
+        lastCommittedSig: '',
+        session: {
+          view: 'home',
+          workbookId: null,
+          sheetId: null,
+          sectionId: null,
+          mobileTab: 'left',
+          rightPaneVisibleDesktop: true,
+          homeLayout: 'list',
+          statsMonth: '',
+          scrolls: {
+            home: { top: 0, left: 0 },
+            database: { top: 0, left: 0 },
+            fairness: { top: 0, left: 0 },
+            stats: { top: 0, left: 0 },
+            editorSheet: { top: 0, left: 0 },
+            editorDb: { top: 0, left: 0 }
+          },
+          sheetScrollByKey: {}
+        }
+      };
+
+      function loadSavedSession() {
+        const sources = [];
+        try {
+          const sRaw = sessionStorage.getItem(TAB_SESSION_KEY);
+          if (sRaw) sources.push(JSON.parse(sRaw));
+        } catch (e) {}
+        try {
+          const lRaw = localStorage.getItem(GLOBAL_SESSION_KEY);
+          if (lRaw) sources.push(JSON.parse(lRaw));
+        } catch (e) {}
+
+        for (const candidate of sources) {
+          if (candidate && typeof candidate === 'object' && candidate.view) {
+            return candidate;
+          }
+        }
+        return null;
+      }
+
+      function persistSessionNow() {
+        clearTimeout(navCtl.saveTimer);
+        navCtl.saveTimer = null;
+        try {
+          const payload = JSON.stringify({
+            ...navCtl.session,
+            savedAt: Date.now()
+          });
+          sessionStorage.setItem(TAB_SESSION_KEY, payload);
+          localStorage.setItem(GLOBAL_SESSION_KEY, payload);
+        } catch (e) {}
+      }
+
+      function schedulePersistSession() {
+        clearTimeout(navCtl.saveTimer);
+        navCtl.saveTimer = setTimeout(persistSessionNow, 110);
+      }
+
+      function getScrollContainers() {
+        return {
+          home: document.querySelector('#home-view > div.flex-1.overflow-y-auto'),
+          database: document.querySelector('#database-view > div.flex-1.overflow-auto'),
+          fairness: document.querySelector('#fairness-view > div.flex-1.overflow-y-auto'),
+          stats: document.getElementById('stats-content'),
+          editorSheet: document.getElementById('sheet-scroll-container'),
+          editorDb: document.getElementById('db-list-container')
+        };
+      }
+
+      function captureCurrentScrolls() {
+        if (navCtl.isInitialRestore) return;
+        const els = getScrollContainers();
+        const s = navCtl.session.scrolls;
+
+        if (ui.currentView === 'home' && els.home) {
+          s.home = { top: els.home.scrollTop || 0, left: els.home.scrollLeft || 0 };
+        } else if (ui.currentView === 'database' && els.database) {
+          s.database = { top: els.database.scrollTop || 0, left: els.database.scrollLeft || 0 };
+        } else if (ui.currentView === 'fairness' && els.fairness) {
+          s.fairness = { top: els.fairness.scrollTop || 0, left: els.fairness.scrollLeft || 0 };
+        } else if (ui.currentView === 'stats' && els.stats) {
+          s.stats = { top: els.stats.scrollTop || 0, left: els.stats.scrollLeft || 0 };
+        } else if (ui.currentView === 'editor') {
+          if (els.editorSheet) {
+            const pos = { top: els.editorSheet.scrollTop || 0, left: els.editorSheet.scrollLeft || 0 };
+            s.editorSheet = pos;
+            if (ui.activeWorkbookId && ui.activeSheetId) {
+              navCtl.session.sheetScrollByKey[`${ui.activeWorkbookId}::${ui.activeSheetId}`] = pos;
+            }
+          }
+          if (els.editorDb) {
+            s.editorDb = { top: els.editorDb.scrollTop || 0, left: els.editorDb.scrollLeft || 0 };
+          }
+        }
+      }
+
+      function syncSessionMetadata() {
+        navCtl.session.view = ui.currentView || 'home';
+        navCtl.session.workbookId = ui.activeWorkbookId || null;
+        navCtl.session.sheetId = ui.activeSheetId || null;
+        navCtl.session.sectionId = ui.activeSectionId || null;
+        navCtl.session.mobileTab = ui.mobileTab || 'left';
+        navCtl.session.rightPaneVisibleDesktop = ui.rightPaneVisibleDesktop !== false;
+        navCtl.session.homeLayout = ui.homeLayout || 'list';
+        const monthEl = document.getElementById('stats-month-input');
+        if (monthEl) navCtl.session.statsMonth = monthEl.value || '';
+        captureCurrentScrolls();
+        schedulePersistSession();
+      }
+
+      function applyScrollToElement(el, pos) {
+        if (!el || !pos) return;
+        const targetTop = Math.max(0, Number(pos.top) || 0);
+        const targetLeft = Math.max(0, Number(pos.left) || 0);
+
+        // Jika kontainer memakai batched infinite scroll, picu batch tambahan bila targetTop lebih dalam
+        let guard = 0;
+        while (targetTop > 0 && el.scrollHeight < targetTop + el.clientHeight + 120 && guard < 30) {
+          guard++;
+          const prevH = el.scrollHeight;
+          el.scrollTop = prevH;
+          el.dispatchEvent(new Event('scroll'));
+          if (el.scrollHeight <= prevH) break;
+        }
+
+        el.scrollTop = targetTop;
+        el.scrollLeft = targetLeft;
+      }
+
+      function restoreScrollForCurrentView(explicitScrolls = null) {
+        const els = getScrollContainers();
+        const s = explicitScrolls || navCtl.session.scrolls || {};
+
+        const runApply = () => {
+          if (ui.currentView === 'home') {
+            applyScrollToElement(els.home, s.home);
+          } else if (ui.currentView === 'database') {
+            applyScrollToElement(els.database, s.database);
+          } else if (ui.currentView === 'fairness') {
+            applyScrollToElement(els.fairness, s.fairness);
+          } else if (ui.currentView === 'stats') {
+            applyScrollToElement(els.stats, s.stats);
+          } else if (ui.currentView === 'editor') {
+            const key = (ui.activeWorkbookId && ui.activeSheetId) ? `${ui.activeWorkbookId}::${ui.activeSheetId}` : '';
+            const sheetPos = (key && navCtl.session.sheetScrollByKey[key]) ? navCtl.session.sheetScrollByKey[key] : s.editorSheet;
+            applyScrollToElement(els.editorSheet, sheetPos);
+            applyScrollToElement(els.editorDb, s.editorDb);
+          }
+        };
+
+        runApply();
+        requestAnimationFrame(() => {
+          runApply();
+          setTimeout(runApply, 60);
+          setTimeout(() => {
+            runApply();
+            navCtl.isInitialRestore = false;
+          }, 220);
+        });
+      }
+
+      function buildNavStateObject(overlayType = null) {
+        return {
+          __riduNav: true,
+          view: ui.currentView || 'home',
+          workbookId: ui.activeWorkbookId || '',
+          sheetId: ui.activeSheetId || '',
+          sectionId: ui.activeSectionId || '',
+          mobileTab: ui.mobileTab || 'left',
+          overlay: overlayType || null
+        };
+      }
+
+      function buildHashFromState(st) {
+        if (!st || !st.view || st.view === 'home') return '#home';
+        if (st.view === 'database') return '#database';
+        if (st.view === 'fairness') return '#fairness';
+        if (st.view === 'stats') return '#stats';
+        if (st.view === 'editor') {
+          const wb = encodeURIComponent(st.workbookId || '');
+          const sh = encodeURIComponent(st.sheetId || '');
+          return sh ? `#editor/${wb}/${sh}` : (wb ? `#editor/${wb}` : '#editor');
+        }
+        return '#home';
+      }
+
+      function parseHashFallback() {
+        const raw = (location.hash || '').replace(/^#/, '').trim();
+        if (!raw) return null;
+        const parts = raw.split('/').map(p => {
+          try { return decodeURIComponent(p); } catch (e) { return p; }
+        });
+        const view = parts[0];
+        if (!['home', 'database', 'fairness', 'stats', 'editor'].includes(view)) return null;
+        return {
+          view,
+          workbookId: parts[1] || '',
+          sheetId: parts[2] || ''
+        };
+      }
+
+      function getRouteSig(st) {
+        if (!st) return '';
+        return `${st.view}|${st.workbookId || ''}|${st.sheetId || ''}|${window.innerWidth < 768 ? (st.mobileTab || 'left') : 'desktop'}|${st.overlay || ''}`;
+      }
+
+      function commitHistoryEntry(mode = 'push', overlayType = null) {
+        if (navCtl.isApplyingPopState || navCtl.isInitialRestore) return;
+        const st = buildNavStateObject(overlayType);
+        const sig = getRouteSig(st);
+        const hash = buildHashFromState(st);
+
+        if (mode === 'replace') {
+          navCtl.lastCommittedSig = sig;
+          try { history.replaceState(st, '', hash); } catch (e) {}
+          return;
+        }
+
+        if (sig === navCtl.lastCommittedSig) return;
+        navCtl.lastCommittedSig = sig;
+        try { history.pushState(st, '', hash); } catch (e) {}
+      }
+
+      // -----------------------------------------------------------------------
+      // WRAPPER NAVIGASI AKTIVITAS (HOME, DATABASE, FAIRNESS, STATS, EDITOR, TAB)
+      // -----------------------------------------------------------------------
+      const _origGoToHome = window.goToHome;
+      window.goToHome = function () {
+        if (!navCtl.isInitialRestore) captureCurrentScrolls();
+        _origGoToHome();
+        syncSessionMetadata();
+        commitHistoryEntry('push', null);
+        if (navCtl.isApplyingPopState || navCtl.isInitialRestore) {
+          restoreScrollForCurrentView();
+        }
+      };
+
+      const _origOpenDatabaseView = window.openDatabaseView;
+      window.openDatabaseView = function () {
+        if (!navCtl.isInitialRestore) captureCurrentScrolls();
+        _origOpenDatabaseView();
+        syncSessionMetadata();
+        commitHistoryEntry('push', null);
+        if (navCtl.isApplyingPopState || navCtl.isInitialRestore) {
+          restoreScrollForCurrentView();
+        }
+      };
+
+      const _origOpenFairnessView = window.openFairnessView;
+      window.openFairnessView = function () {
+        if (!navCtl.isInitialRestore) captureCurrentScrolls();
+        _origOpenFairnessView();
+        syncSessionMetadata();
+        commitHistoryEntry('push', null);
+        if (navCtl.isApplyingPopState || navCtl.isInitialRestore) {
+          restoreScrollForCurrentView();
+        }
+      };
+
+      const _origOpenStatsView = window.openStatsView;
+      window.openStatsView = function () {
+        if (!navCtl.isInitialRestore) captureCurrentScrolls();
+        _origOpenStatsView();
+        syncSessionMetadata();
+        commitHistoryEntry('push', null);
+        if (navCtl.isApplyingPopState || navCtl.isInitialRestore) {
+          restoreScrollForCurrentView();
+        }
+      };
+
+      const _origOpenWorkbook = window.openWorkbook;
+      window.openWorkbook = function (workbookId, specificSheetId = null) {
+        if (!navCtl.isInitialRestore) captureCurrentScrolls();
+        _origOpenWorkbook(workbookId, specificSheetId);
+        syncSessionMetadata();
+        commitHistoryEntry('push', null);
+        if (navCtl.isApplyingPopState || navCtl.isInitialRestore) {
+          restoreScrollForCurrentView();
+        }
+      };
+
+      const _origSwitchSheet = window.switchSheet;
+      window.switchSheet = function (sheetId) {
+        if (!navCtl.isInitialRestore) captureCurrentScrolls();
+        _origSwitchSheet(sheetId);
+        syncSessionMetadata();
+        commitHistoryEntry('push', null);
+        restoreScrollForCurrentView();
+      };
+
+      const _origSetMobileTab = window.setMobileTab;
+      window.setMobileTab = function (tab) {
+        const prevTab = ui.mobileTab;
+        if (!navCtl.isInitialRestore) captureCurrentScrolls();
+        _origSetMobileTab(tab);
+        syncSessionMetadata();
+        if (window.innerWidth < 768 && ui.currentView === 'editor' && prevTab !== tab) {
+          commitHistoryEntry('push', null);
+          restoreScrollForCurrentView();
+        }
+      };
+
+      const _origSetActiveSection = window.setActiveSection;
+      if (typeof _origSetActiveSection === 'function') {
+        window.setActiveSection = function (secId, shouldRerender = true) {
+          _origSetActiveSection(secId, shouldRerender);
+          syncSessionMetadata();
+        };
+      }
+
+      const _origToggleRightPaneDesktop = window.toggleRightPaneDesktop;
+      if (typeof _origToggleRightPaneDesktop === 'function') {
+        window.toggleRightPaneDesktop = function () {
+          _origToggleRightPaneDesktop();
+          syncSessionMetadata();
+        };
+      }
+
+      const _origToggleHomeLayout = window.toggleHomeLayout;
+      if (typeof _origToggleHomeLayout === 'function') {
+        window.toggleHomeLayout = function () {
+          _origToggleHomeLayout();
+          syncSessionMetadata();
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // PRESERVE SCROLL POSITIONS ACROSS ASYNC CLOUD SYNC & TABLE RE-RENDERS
+      // -----------------------------------------------------------------------
+      function wrapRenderPreserveScroll(fnName, getContainerFn, getSavedPosFn) {
+        const orig = window[fnName];
+        if (typeof orig !== 'function') return;
+        window[fnName] = function (...args) {
+          const el = getContainerFn();
+          const savedPos = navCtl.isInitialRestore
+            ? getSavedPosFn()
+            : (el ? { top: el.scrollTop || 0, left: el.scrollLeft || 0 } : null);
+
+          const res = orig.apply(this, args);
+
+          if (el && savedPos && (savedPos.top > 0 || savedPos.left > 0)) {
+            applyScrollToElement(el, savedPos);
+            requestAnimationFrame(() => applyScrollToElement(el, savedPos));
+          }
+          return res;
+        };
+      }
+
+      wrapRenderPreserveScroll(
+        'renderEditorAll',
+        () => document.getElementById('sheet-scroll-container'),
+        () => {
+          const key = (ui.activeWorkbookId && ui.activeSheetId) ? `${ui.activeWorkbookId}::${ui.activeSheetId}` : '';
+          return (key && navCtl.session.sheetScrollByKey[key]) || navCtl.session.scrolls.editorSheet;
+        }
+      );
+
+      wrapRenderPreserveScroll(
+        'renderHomeView',
+        () => document.querySelector('#home-view > div.flex-1.overflow-y-auto'),
+        () => navCtl.session.scrolls.home
+      );
+
+      wrapRenderPreserveScroll(
+        'renderDatabaseMasterView',
+        () => document.querySelector('#database-view > div.flex-1.overflow-auto'),
+        () => navCtl.session.scrolls.database
+      );
+
+      wrapRenderPreserveScroll(
+        'renderFairnessView',
+        () => document.querySelector('#fairness-view > div.flex-1.overflow-y-auto'),
+        () => navCtl.session.scrolls.fairness
+      );
+
+      wrapRenderPreserveScroll(
+        'renderStatsView',
+        () => document.getElementById('stats-content'),
+        () => navCtl.session.scrolls.stats
+      );
+
+      // Jaga scroll panel kanan Database (#db-list-container) saat filter tidak berubah (mis. saat auto-fill / cloud sync)
+      let _lastDbPanelFilterKey = '';
+      const _origRenderDatabaseList = window.renderDatabaseList;
+      if (typeof _origRenderDatabaseList === 'function') {
+        window.renderDatabaseList = function (...args) {
+          const el = document.getElementById('db-list-container');
+          const curFilterKey = [
+            document.getElementById('db-search-input')?.value || '',
+            document.getElementById('filter-prodi')?.value || '',
+            document.getElementById('filter-cohort')?.value || '',
+            document.getElementById('filter-jk')?.value || '',
+            document.getElementById('filter-custom-key')?.value || '',
+            document.getElementById('filter-custom-val')?.value || '',
+            document.getElementById('db-sort-select')?.value || ''
+          ].join('|');
+
+          const sameFilter = curFilterKey === _lastDbPanelFilterKey;
+          _lastDbPanelFilterKey = curFilterKey;
+
+          const savedPos = navCtl.isInitialRestore
+            ? navCtl.session.scrolls.editorDb
+            : (sameFilter && el ? { top: el.scrollTop || 0, left: el.scrollLeft || 0 } : null);
+
+          const res = _origRenderDatabaseList.apply(this, args);
+
+          if (el && savedPos && (savedPos.top > 0 || savedPos.left > 0)) {
+            applyScrollToElement(el, savedPos);
+            requestAnimationFrame(() => applyScrollToElement(el, savedPos));
+          }
+          return res;
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // OVERLAY / MODAL HISTORY INTEGRATION (BACK BUTTON CLOSES MODAL CLEANLY)
+      // -----------------------------------------------------------------------
+      function isAnyOverlayOpen() {
+        const modalOpen = !document.getElementById('modal-backdrop')?.classList.contains('hidden');
+        const devOpen = !document.getElementById('dev-profile-backdrop')?.classList.contains('hidden');
+        const tourOpen = !document.getElementById('tour-root')?.classList.contains('hidden');
+        return modalOpen || devOpen || tourOpen;
+      }
+
+      function pushOverlayHistory(overlayName) {
+        if (navCtl.isApplyingPopState || navCtl.isInitialRestore) return;
+        const st = buildNavStateObject(overlayName);
+        if (history.state && history.state.__riduNav && history.state.overlay) {
+          try { history.replaceState(st, '', buildHashFromState(st)); } catch (e) {}
+        } else {
+          try { history.pushState(st, '', buildHashFromState(st)); } catch (e) {}
+        }
+        navCtl.lastCommittedSig = getRouteSig(st);
+      }
+
+      function popOverlayHistoryIfNeeded() {
+        if (navCtl.isApplyingPopState) return;
+        if (history.state && history.state.__riduNav && history.state.overlay) {
+          navCtl.suppressPopCount++;
+          try { history.back(); } catch (e) { navCtl.suppressPopCount = Math.max(0, navCtl.suppressPopCount - 1); }
+        }
+      }
+
+      const _origOpenModal = window.openModal;
+      if (typeof _origOpenModal === 'function') {
+        window.openModal = function (title, bodyHtml, footerHtml) {
+          _origOpenModal(title, bodyHtml, footerHtml);
+          pushOverlayHistory('modal');
+        };
+      }
+
+      const _origCloseModal = window.closeModal;
+      if (typeof _origCloseModal === 'function') {
+        window.closeModal = function () {
+          const wasOpen = !document.getElementById('modal-backdrop')?.classList.contains('hidden');
+          _origCloseModal();
+          if (wasOpen) popOverlayHistoryIfNeeded();
+        };
+      }
+
+      const _origOpenDevProfile = window.openDeveloperProfileModal;
+      if (typeof _origOpenDevProfile === 'function') {
+        window.openDeveloperProfileModal = function () {
+          _origOpenDevProfile();
+          pushOverlayHistory('dev_profile');
+        };
+      }
+
+      const _origCloseDevProfile = window.closeDeveloperProfileModal;
+      if (typeof _origCloseDevProfile === 'function') {
+        window.closeDeveloperProfileModal = function () {
+          const wasOpen = !document.getElementById('dev-profile-backdrop')?.classList.contains('hidden');
+          _origCloseDevProfile();
+          if (wasOpen) popOverlayHistoryIfNeeded();
+        };
+      }
+
+      const _origStartTour = window.startInteractiveTour;
+      if (typeof _origStartTour === 'function') {
+        window.startInteractiveTour = function (mode = 'full', includeWelcome = false) {
+          _origStartTour(mode, includeWelcome);
+          pushOverlayHistory('tour');
+        };
+      }
+
+      const _origEndTour = window.endInteractiveTour;
+      if (typeof _origEndTour === 'function') {
+        window.endInteractiveTour = function (completed = false) {
+          const wasOpen = !document.getElementById('tour-root')?.classList.contains('hidden');
+          _origEndTour(completed);
+          if (wasOpen) popOverlayHistoryIfNeeded();
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // BROWSER BACK / FORWARD BUTTON HANDLER (POPSTATE)
+      // -----------------------------------------------------------------------
+      window.addEventListener('popstate', (event) => {
+        if (navCtl.suppressPopCount > 0) {
+          navCtl.suppressPopCount--;
+          const curSt = buildNavStateObject(null);
+          navCtl.lastCommittedSig = getRouteSig(curSt);
+          return;
+        }
+
+        // Simpan scroll halaman saat ini sebelum berpindah
+        captureCurrentScrolls();
+        persistSessionNow();
+
+        navCtl.isApplyingPopState = true;
+        try {
+          // 1. Jika ada pop-over / dropdown / modal terbuka, tutup dulu secara bersih
+          if (typeof hideAutocomplete === 'function') hideAutocomplete();
+          if (typeof toggleExportMenu === 'function') toggleExportMenu(false);
+          if (typeof togglePresencePopover === 'function') togglePresencePopover(null, false);
+
+          const tourOpen = !document.getElementById('tour-root')?.classList.contains('hidden');
+          const devOpen = !document.getElementById('dev-profile-backdrop')?.classList.contains('hidden');
+          const modalOpen = !document.getElementById('modal-backdrop')?.classList.contains('hidden');
+
+          if (tourOpen && typeof _origEndTour === 'function') _origEndTour(false);
+          if (devOpen && typeof _origCloseDevProfile === 'function') _origCloseDevProfile();
+          if (modalOpen && typeof _origCloseModal === 'function') _origCloseModal();
+
+          const target = (event.state && event.state.__riduNav)
+            ? event.state
+            : (parseHashFallback() || { view: 'home' });
+
+          // Jika popstate membawa overlay baru (misal tombol Forward ke modal), abaikan dan normalkan ke view
+          const view = target.view || 'home';
+
+          if (view === 'database') {
+            _origOpenDatabaseView();
+          } else if (view === 'fairness') {
+            _origOpenFairnessView();
+          } else if (view === 'stats') {
+            _origOpenStatsView();
+          } else if (view === 'editor') {
+            const wb = appData.workbooks.find(w => w.id === target.workbookId) || appData.workbooks[0];
+            if (wb) {
+              const shId = (target.sheetId && wb.sheets.some(s => s.id === target.sheetId))
+                ? target.sheetId
+                : (wb.sheets[0] ? wb.sheets[0].id : null);
+              _origOpenWorkbook(wb.id, shId);
+              if (target.sectionId) {
+                const sh = getActiveSheet();
+                if (sh && sh.sections.some(sec => sec.id === target.sectionId)) {
+                  ui.activeSectionId = target.sectionId;
+                  renderEditorAll();
+                }
+              }
+              if (window.innerWidth < 768 && target.mobileTab) {
+                _origSetMobileTab(target.mobileTab);
+              }
+            } else {
+              _origGoToHome();
+            }
+          } else {
+            _origGoToHome();
+          }
+
+          syncSessionMetadata();
+          const settledSt = buildNavStateObject(null);
+          navCtl.lastCommittedSig = getRouteSig(settledSt);
+          restoreScrollForCurrentView();
+        } finally {
+          navCtl.isApplyingPopState = false;
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // RESTORE LAST PAGE & SCROLL POSITION ON REFRESH
+      // -----------------------------------------------------------------------
+      window.restoreInitialRouteAndSession = function () {
+        const saved = loadSavedSession();
+        const hashRoute = parseHashFallback();
+
+        if (saved) {
+          navCtl.session = {
+            ...navCtl.session,
+            ...saved,
+            scrolls: { ...navCtl.session.scrolls, ...(saved.scrolls || {}) },
+            sheetScrollByKey: { ...(saved.sheetScrollByKey || {}) }
+          };
+        }
+
+        const targetView = (saved && saved.view) || (hashRoute && hashRoute.view) || 'home';
+        const targetWbId = (saved && saved.workbookId) || (hashRoute && hashRoute.workbookId) || null;
+        const targetShId = (saved && saved.sheetId) || (hashRoute && hashRoute.sheetId) || null;
+
+        if (saved && saved.homeLayout) {
+          ui.homeLayout = saved.homeLayout;
+        }
+        if (saved && typeof saved.rightPaneVisibleDesktop === 'boolean' && saved.rightPaneVisibleDesktop !== ui.rightPaneVisibleDesktop) {
+          if (typeof _origToggleRightPaneDesktop === 'function') _origToggleRightPaneDesktop();
+        }
+
+        navCtl.isInitialRestore = true;
+
+        if (targetView === 'database') {
+          _origOpenDatabaseView();
+        } else if (targetView === 'fairness') {
+          _origOpenFairnessView();
+        } else if (targetView === 'stats') {
+          const monthEl = document.getElementById('stats-month-input');
+          if (monthEl && saved && saved.statsMonth !== undefined) {
+            monthEl.value = saved.statsMonth;
+          }
+          _origOpenStatsView();
+        } else if (targetView === 'editor') {
+          const wb = (targetWbId && appData.workbooks.find(w => w.id === targetWbId)) || appData.workbooks[0];
+          if (wb) {
+            const shId = (targetShId && wb.sheets.some(s => s.id === targetShId))
+              ? targetShId
+              : (wb.sheets[0] ? wb.sheets[0].id : null);
+            _origOpenWorkbook(wb.id, shId);
+
+            if (saved && saved.sectionId) {
+              const sh = getActiveSheet();
+              if (sh && sh.sections.some(sec => sec.id === saved.sectionId)) {
+                ui.activeSectionId = saved.sectionId;
+                renderEditorAll();
+              }
+            }
+            if (window.innerWidth < 768 && saved && saved.mobileTab) {
+              _origSetMobileTab(saved.mobileTab);
+            }
+          } else if (targetWbId) {
+            // Workbooks belum dimuat (menunggu initCloudAutoSync), siapkan state editor dulu
+            ui.currentView = 'editor';
+            ui.activeWorkbookId = targetWbId;
+            ui.activeSheetId = targetShId;
+            ui.activeSectionId = (saved && saved.sectionId) || null;
+            hideAllMainViews();
+            const ed = document.getElementById('editor-view');
+            if (ed) { ed.classList.remove('hidden'); ed.classList.add('flex'); }
+          } else {
+            _origGoToHome();
+          }
+        } else {
+          _origGoToHome();
+        }
+
+        // Ganti state history awal dengan halaman yang dipulihkan
+        const initSt = buildNavStateObject(null);
+        navCtl.lastCommittedSig = getRouteSig(initSt);
+        try { history.replaceState(initSt, '', buildHashFromState(initSt)); } catch (e) {}
+
+        restoreScrollForCurrentView(navCtl.session.scrolls);
+        persistSessionNow();
+      };
+
+      window.finalizeSessionAfterAsyncLoad = function () {
+        // Jika saat boot awal appData.workbooks masih kosong lalu terisi setelah Cloud Sync selesai
+        if (ui.currentView === 'editor') {
+          const wb = (ui.activeWorkbookId && appData.workbooks.find(w => w.id === ui.activeWorkbookId)) || appData.workbooks[0];
+          if (wb) {
+            const shId = (ui.activeSheetId && wb.sheets.some(s => s.id === ui.activeSheetId))
+              ? ui.activeSheetId
+              : (wb.sheets[0] ? wb.sheets[0].id : null);
+            navCtl.isInitialRestore = true;
+            _origOpenWorkbook(wb.id, shId);
+            if (navCtl.session.sectionId) {
+              const sh = getActiveSheet();
+              if (sh && sh.sections.some(sec => sec.id === navCtl.session.sectionId)) {
+                ui.activeSectionId = navCtl.session.sectionId;
+                renderEditorAll();
+              }
+            }
+            if (window.innerWidth < 768 && navCtl.session.mobileTab) {
+              _origSetMobileTab(navCtl.session.mobileTab);
+            }
+            const initSt = buildNavStateObject(null);
+            navCtl.lastCommittedSig = getRouteSig(initSt);
+            try { history.replaceState(initSt, '', buildHashFromState(initSt)); } catch (e) {}
+          } else if (appData.workbooks.length === 0) {
+            _origGoToHome();
+          }
+        }
+
+        restoreScrollForCurrentView(navCtl.session.scrolls);
+        persistSessionNow();
+      };
+
+      // Pasang listener scroll pada semua kontainer scrollable agar posisi selalu tersimpan
+      function bindScrollTrackers() {
+        const els = getScrollContainers();
+        Object.values(els).forEach(el => {
+          if (!el || el.dataset.riduScrollTracked) return;
+          el.dataset.riduScrollTracked = '1';
+          el.addEventListener('scroll', () => {
+            if (navCtl.isInitialRestore) return;
+            captureCurrentScrolls();
+            schedulePersistSession();
+          }, { passive: true });
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindScrollTrackers);
+      } else {
+        bindScrollTrackers();
+      }
+
+      const statsMonthEl = document.getElementById('stats-month-input');
+      if (statsMonthEl) {
+        statsMonthEl.addEventListener('change', syncSessionMetadata);
+      }
+
+      window.addEventListener('beforeunload', () => {
+        captureCurrentScrolls();
+        persistSessionNow();
+      });
+      window.addEventListener('pagehide', () => {
+        captureCurrentScrolls();
+        persistSessionNow();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          captureCurrentScrolls();
+          persistSessionNow();
+        }
+      });
+    })();
+  </script>
+
 </body>
 </html>
